@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -50,7 +51,8 @@ public class ReminderScheduler {
 
     private record UserSnapshot(UserSettings settings,
                                 List<ReminderProcessor.TaskSnapshot> tasks,
-                                List<TimetableReminderProcessor.Entry> timetable) {}
+                                List<TimetableReminderProcessor.Entry> timetable,
+                                Set<LocalDate> holidays) {}
 
     private List<UserSnapshot> snapshot = List.of();
     private Instant lastRefresh = Instant.EPOCH;
@@ -85,7 +87,7 @@ public class ReminderScheduler {
                 log.error("Reminder run failed for user {}", u.settings().getUserId(), e);
             }
             try {
-                timetableProcessor.processUser(u.settings(), now, u.timetable());
+                timetableProcessor.processUser(u.settings(), now, u.timetable(), u.holidays());
             } catch (Exception e) {
                 log.error("Class reminder run failed for user {}", u.settings().getUserId(), e);
             }
@@ -110,11 +112,14 @@ public class ReminderScheduler {
                         : List.of();
                 boolean classUseful = s.isClassRemindersEnabled() && telegram.enabled()
                         && s.getTelegramChatId() != null && !s.getTelegramChatId().isBlank();
+                UserData data = classUseful ? userData.findById(s.getUserId()).orElse(null) : null;
                 List<TimetableReminderProcessor.Entry> timetable = classUseful
-                        ? timetableProcessor.parseEntries(userData.findById(s.getUserId())
-                                .map(UserData::getTimetableJson).orElse(null))
+                        ? timetableProcessor.parseEntries(data == null ? null : data.getTimetableJson())
                         : List.of();
-                byUser.put(s.getUserId(), new UserSnapshot(s, taskCandidates, timetable));
+                Set<LocalDate> holidays = classUseful
+                        ? timetableProcessor.parseHolidays(data == null ? null : data.getHolidaysJson())
+                        : Set.of();
+                byUser.put(s.getUserId(), new UserSnapshot(s, taskCandidates, timetable, holidays));
             }
             snapshot = List.copyOf(byUser.values());
             processor.clearLogStateCache();

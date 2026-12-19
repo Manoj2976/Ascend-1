@@ -124,6 +124,20 @@ class TimetableReminderProcessorTest {
     }
 
     @Test
+    void holidaySuppressesClassReminderThatDayOnly() {
+        UserData data = userData.findById(settings.getUserId()).orElseThrow();
+        data.setHolidaysJson("[\"2026-12-19\"]"); // Saturday: holiday
+        userData.save(data);
+        assertEquals(0, at("2026-12-19T03:00:05Z")); // would normally send
+        verify(telegram, never()).sendText(anyString(), anyString());
+
+        // Removing the holiday restores reminders (same window, not yet sent).
+        data.setHolidaysJson("[]");
+        userData.save(data);
+        assertEquals(1, at("2026-12-19T03:05:05Z"));
+    }
+
+    @Test
     void failedSendIsRetriedOnNextTick() {
         when(telegram.sendText(anyString(), anyString())).thenReturn(false);
         assertEquals(0, at("2026-12-19T03:00:05Z"));

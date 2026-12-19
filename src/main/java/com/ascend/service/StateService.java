@@ -63,6 +63,7 @@ public class StateService {
                 focusService.list(userId),
                 settingsService.get(userId),
                 parse(data == null ? null : data.getTimetableJson()),
+                parseHolidays(data == null ? null : data.getHolidaysJson()),
                 parse(data == null ? null : data.getDietJson()),
                 data == null ? 0L : data.getRevision());
     }
@@ -194,6 +195,9 @@ public class StateService {
         }
 
         data.setTimetableJson(timetableJson);
+        // Holidays: null (old client without the field) keeps the stored list;
+        // an explicit list replaces it, so unmarking a holiday syncs too.
+        if (in.holidays() != null) data.setHolidaysJson(serializeHolidays(in.holidays()));
         data.setDietJson(dietJson);
         data.setRevision(data.getRevision() + 1);
         userData.save(data);
@@ -250,6 +254,37 @@ public class StateService {
             return s == null ? null : UUID.fromString(s.trim());
         } catch (IllegalArgumentException e) {
             return null;
+        }
+    }
+
+    /** Valid holiday date keys only, deduped and sorted; junk entries are dropped, never fatal. */
+    static List<String> cleanHolidays(List<String> in) {
+        if (in == null) return List.of();
+        return in.stream()
+                .filter(k -> k != null && date(k) != null)
+                .map(String::trim)
+                .distinct()
+                .sorted()
+                .limit(1000)
+                .toList();
+    }
+
+    private String serializeHolidays(List<String> holidays) {
+        try {
+            return json.writeValueAsString(cleanHolidays(holidays));
+        } catch (JsonProcessingException e) {
+            return "[]";
+        }
+    }
+
+    private List<String> parseHolidays(String holidaysJson) {
+        if (holidaysJson == null || holidaysJson.isBlank()) return List.of();
+        try {
+            List<String> raw = json.readValue(holidaysJson,
+                    json.getTypeFactory().constructCollectionType(List.class, String.class));
+            return cleanHolidays(raw);
+        } catch (Exception e) {
+            return List.of();
         }
     }
 

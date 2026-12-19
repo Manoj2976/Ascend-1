@@ -88,15 +88,38 @@ public class TimetableReminderProcessor {
         return List.copyOf(out);
     }
 
+    /** Parse synced holiday date keys ("2026-12-19"); junk/blank means no holidays. */
+    public Set<LocalDate> parseHolidays(String holidaysJson) {
+        if (holidaysJson == null || holidaysJson.isBlank()) return Set.of();
+        try {
+            JsonNode arr = json.readTree(holidaysJson);
+            if (!arr.isArray()) return Set.of();
+            java.util.HashSet<LocalDate> out = new java.util.HashSet<>();
+            for (JsonNode n : arr) {
+                try { out.add(LocalDate.parse(n.asText("").trim())); } catch (Exception ignored) { /* skip junk */ }
+            }
+            return Set.copyOf(out);
+        } catch (Exception e) {
+            return Set.of();
+        }
+    }
+
     /** Direct (uncached) entry point, kept for tests/callers without a snapshot. */
     public int processUser(UserSettings s, Instant nowInstant) {
         if (!s.isClassRemindersEnabled()) return 0;
-        String timetableJson = userData.findById(s.getUserId()).map(UserData::getTimetableJson).orElse(null);
-        return processUser(s, nowInstant, parseEntries(timetableJson));
+        UserData data = userData.findById(s.getUserId()).orElse(null);
+        return processUser(s, nowInstant,
+                parseEntries(data == null ? null : data.getTimetableJson()),
+                parseHolidays(data == null ? null : data.getHolidaysJson()));
     }
 
     /** Cached entry point used by the scheduler: local time checks only, DB only when a class is due. */
     public int processUser(UserSettings s, Instant nowInstant, List<Entry> entries) {
+        return processUser(s, nowInstant, entries, Set.of());
+    }
+
+    /** As above, plus holiday dates: no class/lab heads-up is sent on a holiday. */
+    public int processUser(UserSettings s, Instant nowInstant, List<Entry> entries, Set<LocalDate> holidays) {
         if (!s.isClassRemindersEnabled()) return 0;
         String chat = s.getTelegramChatId();
         if (!telegram.enabled() || chat == null || chat.isBlank()) return 0;
@@ -105,6 +128,7 @@ public class TimetableReminderProcessor {
         ZoneId zone = SettingsService.zoneOf(s);
         ZonedDateTime now = nowInstant.atZone(zone);
         LocalDate today = now.toLocalDate();
+        if (holidays != null && holidays.contains(today)) return 0; // holiday: no class notifications
         int todayDow = today.getDayOfWeek().getValue() % 7; // Mon=1..Sat=6, Sun=0, as the frontend stores it
         int leadMin = Math.min(180, Math.max(1, s.getClassReminderLeadMin()));
         int sent = 0;

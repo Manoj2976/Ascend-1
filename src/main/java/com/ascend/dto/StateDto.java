@@ -27,6 +27,7 @@ public record StateDto(
         @Size(max = 10000) Map<String, Integer> focus,
         SettingsDto settings,
         JsonNode timetable,
+        @Size(max = 1000) List<String> holidays,
         JsonNode diet,
         Long revision) {
 }

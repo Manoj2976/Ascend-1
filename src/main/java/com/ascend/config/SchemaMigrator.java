@@ -51,6 +51,9 @@ public class SchemaMigrator {
         jdbc.execute("ALTER TABLE user_settings ALTER COLUMN class_reminder_lead_min SET DEFAULT 30");
         jdbc.execute("ALTER TABLE user_settings ALTER COLUMN class_reminder_lead_min SET NOT NULL");
 
+        // user_data: holiday dates (nullable JSON; NULL = no holidays, old clients keep working)
+        jdbc.execute("ALTER TABLE user_data ADD COLUMN IF NOT EXISTS holidays_json TEXT");
+
         // users: email_verified is nullable by design (NULL = legacy account, treated as verified)
         jdbc.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN");
 

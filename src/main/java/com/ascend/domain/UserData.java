@@ -22,6 +22,10 @@ public class UserData {
     @Column(name = "timetable_json", columnDefinition = "text")
     private String timetableJson;
 
+    /** JSON array of holiday date keys ("2026-12-19"); class reminders skip these dates. */
+    @Column(name = "holidays_json", columnDefinition = "text")
+    private String holidaysJson;
+
     @Column(name = "diet_json", columnDefinition = "text")
     private String dietJson;
 

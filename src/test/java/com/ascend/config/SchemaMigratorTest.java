@@ -32,6 +32,8 @@ class SchemaMigratorTest {
                 + "theme VARCHAR(10), window_min INTEGER NOT NULL, interval_min INTEGER NOT NULL, "
                 + "sound BOOLEAN, notifications BOOLEAN, streak_threshold INTEGER NOT NULL, "
                 + "timezone VARCHAR(64) NOT NULL, telegram_chat_id VARCHAR(40))");
+        jdbc.execute("CREATE TABLE user_data (user_id UUID PRIMARY KEY, timetable_json TEXT, "
+                + "diet_json TEXT, revision BIGINT NOT NULL DEFAULT 0)");
         UUID userId = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)",
                 userId, "a@example.com", "hash");
@@ -47,6 +49,10 @@ class SchemaMigratorTest {
                 userId);
         assertEquals(Boolean.TRUE, row.get("CLASS_REMINDERS_ENABLED"));
         assertEquals(30, ((Number) row.get("CLASS_REMINDER_LEAD_MIN")).intValue());
+
+        // Holiday column added, NULL for existing rows (= no holidays).
+        jdbc.update("INSERT INTO user_data (user_id, revision) VALUES (?, 0)", userId);
+        assertNull(jdbc.queryForObject("SELECT holidays_json FROM user_data WHERE user_id = ?", String.class, userId));
 
         // Legacy account: email_verified stays NULL (treated as verified).
         assertNull(jdbc.queryForObject("SELECT email_verified FROM users WHERE id = ?", Boolean.class, userId));
