@@ -15,7 +15,7 @@ public record AscendProperties(
         Reminders reminders,
         Mail mail) {
 
-    public record Jwt(String secret, int expiryDays) {}
+    public record Jwt(String secret, int expiryHours) {}
 
     public record Vapid(String publicKey, String privateKey, String subject) {
         public boolean configured() {

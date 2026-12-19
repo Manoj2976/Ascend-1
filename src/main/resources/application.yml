@@ -33,7 +33,7 @@ ascend:
   # DB_USERNAME and DB_PASSWORD.
   jwt:
     secret: ${JWT_SECRET:}            # >= 32 chars. If empty a random one is generated (logins reset on restart).
-    expiry-days: ${JWT_EXPIRY_DAYS:30}
+    expiry-hours: ${JWT_EXPIRY_HOURS:24}
   cors-origins: ${CORS_ORIGINS:http://localhost:5173}   # comma-separated, e.g. https://your-app.vercel.app
   allow-registration: ${ALLOW_REGISTRATION:true}         # set false after you create your account
   vapid:

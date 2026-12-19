@@ -10,6 +10,8 @@ services:
         sync: false          # connection string from your Postgres host (see README: do NOT use Render's free DB, it expires in 30 days)
       - key: JWT_SECRET
         generateValue: true
+      - key: JWT_EXPIRY_HOURS
+        value: "24"          # session lifetime: sign in again after one day
       - key: CORS_ORIGINS
         sync: false          # e.g. https://your-app.vercel.app
       - key: PUBLIC_URL

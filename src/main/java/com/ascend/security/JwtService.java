@@ -36,7 +36,7 @@ public class JwtService {
         } else {
             this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         }
-        this.ttl = Duration.ofDays(Math.max(1, props.jwt().expiryDays()));
+        this.ttl = Duration.ofHours(Math.max(1, props.jwt().expiryHours()));
     }
 
     public String issue(UUID userId) {

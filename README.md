@@ -152,7 +152,7 @@ Safe rollout: keep `LOGIN_OTP_ENABLED=false` until the SMTP variables below are 
 a test code has actually been received, then flip it to `true` and redeploy. If it is enabled while
 SMTP is not fully configured, sign-in fails closed with `503 {code: "LOGIN_OTP_UNAVAILABLE"}` rather
 than silently dropping the second factor; the escape hatch is `LOGIN_OTP_ENABLED=false` + redeploy.
-Note existing JWTs (30-day expiry) keep working when the flag is flipped — the OTP applies at the
+Note existing JWTs (24-hour expiry) keep working when the flag is flipped — the OTP applies at the
 next password sign-in, not to already signed-in sessions.
 
 Mail is sent from **iCloud Mail** (`manojkumarbattula@icloud.com`). Set these on Render (dashboard →
