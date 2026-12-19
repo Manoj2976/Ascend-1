@@ -47,6 +47,7 @@ ascend:
     public-url: ${PUBLIC_URL:}        # https://your-service.onrender.com (needed to register the webhook)
   reminders:
     tick-ms: ${REMINDER_TICK_MS:15000}
+    refresh-ms: ${REMINDER_REFRESH_MS:600000}   # DB snapshot refresh; ticks between refreshes are local only
   mail:
     host: ${SMTP_HOST:}
     username: ${SMTP_USERNAME:}

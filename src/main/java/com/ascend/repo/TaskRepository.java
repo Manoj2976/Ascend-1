@@ -23,6 +23,12 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
             + "and (t.repeat <> com.ascend.domain.Repeat.NONE or t.date = :today)")
     List<Task> findReminderCandidates(@Param("userId") UUID userId, @Param("today") LocalDate today);
 
+    /** Cache-refresh variant: also covers tomorrow, so a snapshot taken before midnight still rings after it. */
+    @Query("select t from Task t where t.userId = :userId and t.time is not null and t.date <= :until "
+            + "and (t.repeat <> com.ascend.domain.Repeat.NONE or t.date between :today and :until)")
+    List<Task> findReminderCandidatesBetween(@Param("userId") UUID userId, @Param("today") LocalDate today,
+                                             @Param("until") LocalDate until);
+
     @Modifying
     @Query("update Task t set t.goalId = null where t.userId = :userId and t.goalId = :goalId")
     int clearGoal(@Param("userId") UUID userId, @Param("goalId") UUID goalId);

@@ -24,7 +24,9 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Telegram heads-up before timetable classes: once per class occurrence, in the
@@ -52,22 +54,53 @@ public class TimetableReminderProcessor {
     private final TelegramService telegram;
     private final ObjectMapper json;
 
-    /** @return how many class reminders were sent. */
-    public int processUser(UserSettings s, Instant nowInstant) {
-        if (!s.isClassRemindersEnabled()) return 0;
-        String chat = s.getTelegramChatId();
-        if (!telegram.enabled() || chat == null || chat.isBlank()) return 0;
+    /** One parsed timetable entry, held by the scheduler cache between refreshes. */
+    public record Entry(int day, String id, String title, String kind, LocalTime start, LocalTime end,
+                        String place, String notes) {}
 
-        String timetableJson = userData.findById(s.getUserId()).map(UserData::getTimetableJson).orElse(null);
-        if (timetableJson == null || timetableJson.isBlank()) return 0;
+    /** Occurrence keys already announced (or found in the DB), so ticks never re-query the log table. */
+    private final Set<String> announced = ConcurrentHashMap.newKeySet();
+
+    /** Called on cache refresh; the next due check re-reads the DB log once, preserving restart dedup. */
+    public void clearAnnouncedCache() {
+        announced.clear();
+    }
+
+    /** Parse the synced timetable JSON once per refresh instead of once per tick. */
+    public List<Entry> parseEntries(String timetableJson) {
+        if (timetableJson == null || timetableJson.isBlank()) return List.of();
         JsonNode entries;
         try {
             entries = json.readTree(timetableJson);
         } catch (Exception e) {
-            log.warn("Timetable JSON unreadable for user {}", s.getUserId());
-            return 0;
+            return List.of();
         }
-        if (!entries.isArray()) return 0;
+        if (!entries.isArray()) return List.of();
+        java.util.ArrayList<Entry> out = new java.util.ArrayList<>();
+        for (JsonNode e : entries) {
+            LocalTime start = parseTime(e.path("start").asText(null));
+            if (start == null) continue;
+            out.add(new Entry(e.path("day").asInt(-1), e.path("id").asText("").trim(),
+                    e.path("title").asText("").trim(), e.path("kind").asText("Class"), start,
+                    parseTime(e.path("end").asText(null)), e.path("place").asText("").trim(),
+                    e.path("notes").asText("").trim()));
+        }
+        return List.copyOf(out);
+    }
+
+    /** Direct (uncached) entry point, kept for tests/callers without a snapshot. */
+    public int processUser(UserSettings s, Instant nowInstant) {
+        if (!s.isClassRemindersEnabled()) return 0;
+        String timetableJson = userData.findById(s.getUserId()).map(UserData::getTimetableJson).orElse(null);
+        return processUser(s, nowInstant, parseEntries(timetableJson));
+    }
+
+    /** Cached entry point used by the scheduler: local time checks only, DB only when a class is due. */
+    public int processUser(UserSettings s, Instant nowInstant, List<Entry> entries) {
+        if (!s.isClassRemindersEnabled()) return 0;
+        String chat = s.getTelegramChatId();
+        if (!telegram.enabled() || chat == null || chat.isBlank()) return 0;
+        if (entries.isEmpty()) return 0;
 
         ZoneId zone = SettingsService.zoneOf(s);
         ZonedDateTime now = nowInstant.atZone(zone);
@@ -76,31 +109,32 @@ public class TimetableReminderProcessor {
         int leadMin = Math.min(180, Math.max(1, s.getClassReminderLeadMin()));
         int sent = 0;
 
-        for (JsonNode e : entries) {
-            if (e.path("day").asInt(-1) != todayDow) continue;
-            String kind = e.path("kind").asText("Class");
+        for (Entry e : entries) {
+            if (e.day() != todayDow) continue;
+            String kind = e.kind();
             if (!ANNOUNCED_KINDS.contains(kind)) continue;
-            LocalTime start = parseTime(e.path("start").asText(null));
-            if (start == null) continue;
+            LocalTime start = e.start();
 
             ZonedDateTime startsAt = today.atTime(start).atZone(zone);
             if (now.isBefore(startsAt.minusMinutes(leadMin)) || !now.isBefore(startsAt)) continue;
 
             String key = key(s, today, e, start, leadMin);
-            if (logs.existsById(key)) continue; // already announced this occurrence
+            if (announced.contains(key)) continue;
+            if (logs.existsById(key)) { // announced before a restart / earlier refresh
+                announced.add(key);
+                continue;
+            }
 
-            String title = e.path("title").asText("").trim();
+            String title = e.title();
             if (title.isEmpty()) title = kind;
             long minsUntil = Math.max(1, (long) Math.ceil(Duration.between(now, startsAt).toSeconds() / 60.0));
             StringBuilder text = new StringBuilder()
                     .append("📚 ").append(kind).append(" in ").append(minsUntil).append(" min: ").append(title)
                     .append("\n🕘 ").append(startsAt.format(CLOCK));
-            LocalTime end = parseTime(e.path("end").asText(null));
+            LocalTime end = e.end();
             if (end != null && end.isAfter(start)) text.append(" – ").append(end.format(CLOCK));
-            String place = e.path("place").asText("").trim();
-            if (!place.isEmpty()) text.append("\n📍 ").append(place);
-            String notes = e.path("notes").asText("").trim();
-            if (!notes.isEmpty()) text.append("\n📝 ").append(notes);
+            if (!e.place().isEmpty()) text.append("\n📍 ").append(e.place());
+            if (!e.notes().isEmpty()) text.append("\n📝 ").append(e.notes());
 
             if (!telegram.sendText(chat, text.toString())) continue; // retry next tick, still before class
 
@@ -110,6 +144,7 @@ public class TimetableReminderProcessor {
             logRow.setDay(today);
             logRow.setSentAt(nowInstant);
             logs.save(logRow);
+            announced.add(key);
             sent++;
         }
         return sent;
@@ -130,9 +165,9 @@ public class TimetableReminderProcessor {
     }
 
     /** Stable per occurrence; hashed when a client entry id makes it too long for the column. */
-    private static String key(UserSettings s, LocalDate day, JsonNode e, LocalTime start, int leadMin) {
-        String entryId = e.path("id").asText("").trim();
-        if (entryId.isEmpty()) entryId = e.path("title").asText("") + "|" + e.path("kind").asText("");
+    private static String key(UserSettings s, LocalDate day, Entry e, LocalTime start, int leadMin) {
+        String entryId = e.id();
+        if (entryId.isEmpty()) entryId = e.title() + "|" + e.kind();
         String raw = s.getUserId() + ":" + day + ":" + entryId + ":" + start + ":" + leadMin;
         if (raw.length() <= 255) return raw;
         try {

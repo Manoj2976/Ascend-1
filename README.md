@@ -29,7 +29,11 @@ mvn package -DskipTests        # builds target/ascend-backend.jar
 
 ## How the reminders work
 
-`ReminderScheduler` wakes every 15 seconds (`REMINDER_TICK_MS`). For each user, `ReminderProcessor` looks at
+`ReminderScheduler` wakes every 15 seconds (`REMINDER_TICK_MS`), but ticks are local time checks against an
+in-memory snapshot of settings, task candidates and the timetable. The database is read only on a refresh
+(`REMINDER_REFRESH_MS`, default 10 minutes, or immediately after a state/settings/task write) and when a
+reminder is actually due — so an always-awake backend does not burn a free database's SQL-operation
+allowance on idle polling. For each user, `ReminderProcessor` looks at
 today's tasks **in the user's time zone** (default `Asia/Kolkata`, change it in settings):
 
 - a task is *ringing* from its time until time + `windowMin` (default 30);

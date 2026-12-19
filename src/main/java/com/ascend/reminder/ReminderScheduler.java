@@ -1,42 +1,126 @@
 package com.ascend.reminder;
 
+import com.ascend.domain.UserData;
 import com.ascend.domain.UserSettings;
+import com.ascend.notify.TelegramService;
+import com.ascend.repo.TaskRepository;
+import com.ascend.repo.UserDataRepository;
 import com.ascend.repo.UserSettingsRepository;
-import lombok.RequiredArgsConstructor;
+import com.ascend.service.SettingsService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
- * Wakes up every few seconds (REMINDER_TICK_MS, default 15s) so a task due at 9:00 PM
- * is announced within seconds of 9:00 PM. Runs on one thread, so ticks never overlap.
- * Run a single instance of the backend, or reminders will be sent once per instance.
+ * Wakes up every few seconds (REMINDER_TICK_MS, default 15s) so a task due at
+ * 9:00 PM is announced within seconds of 9:00 PM, but ticks are LOCAL time
+ * checks against an in-memory snapshot. The database is read only on a
+ * refresh (REMINDER_REFRESH_MS, default 10 minutes, or immediately after a
+ * state/settings/task write invalidates the cache) and when a reminder is
+ * actually due. This keeps an always-awake backend from burning Prisma
+ * Postgres' free monthly SQL-operation allowance on idle polling:
+ * roughly 4 statements per refresh for one user (~17k/month) instead of
+ * several statements every 15 seconds (~690k/month).
+ *
+ * Runs on one thread, so ticks never overlap. Run a single instance of the
+ * backend, or reminders will be sent once per instance.
  */
 @Component
-@RequiredArgsConstructor
 @Slf4j
 public class ReminderScheduler {
     private final UserSettingsRepository settings;
+    private final TaskRepository tasks;
+    private final UserDataRepository userData;
     private final ReminderProcessor processor;
     private final TimetableReminderProcessor timetableProcessor;
+    private final TelegramService telegram;
+    private final ReminderCacheInvalidator invalidator;
+    private final Duration refreshInterval;
+
+    private record UserSnapshot(UserSettings settings,
+                                List<ReminderProcessor.TaskSnapshot> tasks,
+                                List<TimetableReminderProcessor.Entry> timetable) {}
+
+    private List<UserSnapshot> snapshot = List.of();
+    private Instant lastRefresh = Instant.EPOCH;
+    private long refreshedGeneration = -1;
+
+    public ReminderScheduler(UserSettingsRepository settings, TaskRepository tasks, UserDataRepository userData,
+                             ReminderProcessor processor, TimetableReminderProcessor timetableProcessor,
+                             TelegramService telegram, ReminderCacheInvalidator invalidator,
+                             @Value("${ascend.reminders.refresh-ms:600000}") long refreshMs) {
+        this.settings = settings;
+        this.tasks = tasks;
+        this.userData = userData;
+        this.processor = processor;
+        this.timetableProcessor = timetableProcessor;
+        this.telegram = telegram;
+        this.invalidator = invalidator;
+        this.refreshInterval = Duration.ofMillis(Math.max(60_000, refreshMs));
+    }
 
     @Scheduled(fixedDelayString = "${ascend.reminders.tick-ms:15000}", initialDelayString = "${ascend.reminders.tick-ms:15000}")
     public void tick() {
-        Instant now = Instant.now();
-        for (UserSettings s : settings.findByNotificationsTrueOrClassRemindersEnabledTrue()) {
+        tick(Instant.now());
+    }
+
+    /** Package-visible for tests: one local tick at a fixed instant. */
+    void tick(Instant now) {
+        if (needsRefresh(now)) refresh(now);
+        for (UserSnapshot u : snapshot) {
             try {
-                processor.processUser(s, now);
+                processor.processUser(u.settings(), now, u.tasks());
             } catch (Exception e) {
-                log.error("Reminder run failed for user {}", s.getUserId(), e);
+                log.error("Reminder run failed for user {}", u.settings().getUserId(), e);
             }
             try {
-                timetableProcessor.processUser(s, now);
+                timetableProcessor.processUser(u.settings(), now, u.timetable());
             } catch (Exception e) {
-                log.error("Class reminder run failed for user {}", s.getUserId(), e);
+                log.error("Class reminder run failed for user {}", u.settings().getUserId(), e);
             }
+        }
+    }
+
+    private boolean needsRefresh(Instant now) {
+        return invalidator.generation() != refreshedGeneration
+                || !now.isBefore(lastRefresh.plus(refreshInterval));
+    }
+
+    private void refresh(Instant now) {
+        long generation = invalidator.generation();
+        try {
+            List<UserSettings> eligible = settings.findByNotificationsTrueOrClassRemindersEnabledTrue();
+            Map<UUID, UserSnapshot> byUser = new HashMap<>();
+            for (UserSettings s : eligible) {
+                LocalDate today = now.atZone(SettingsService.zoneOf(s)).toLocalDate();
+                List<ReminderProcessor.TaskSnapshot> taskCandidates = s.isNotifications()
+                        ? tasks.findReminderCandidatesBetween(s.getUserId(), today, today.plusDays(1)).stream()
+                                .map(ReminderProcessor.TaskSnapshot::of).toList()
+                        : List.of();
+                boolean classUseful = s.isClassRemindersEnabled() && telegram.enabled()
+                        && s.getTelegramChatId() != null && !s.getTelegramChatId().isBlank();
+                List<TimetableReminderProcessor.Entry> timetable = classUseful
+                        ? timetableProcessor.parseEntries(userData.findById(s.getUserId())
+                                .map(UserData::getTimetableJson).orElse(null))
+                        : List.of();
+                byUser.put(s.getUserId(), new UserSnapshot(s, taskCandidates, timetable));
+            }
+            snapshot = List.copyOf(byUser.values());
+            processor.clearLogStateCache();
+            timetableProcessor.clearAnnouncedCache();
+            lastRefresh = now;
+            refreshedGeneration = generation;
+        } catch (Exception e) {
+            log.error("Reminder cache refresh failed; keeping previous snapshot", e);
         }
     }
 

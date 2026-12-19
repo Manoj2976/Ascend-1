@@ -2,6 +2,7 @@ package com.ascend.service;
 
 import com.ascend.domain.*;
 import com.ascend.dto.*;
+import com.ascend.reminder.ReminderCacheInvalidator;
 import com.ascend.repo.*;
 import com.ascend.web.ApiException;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -41,6 +42,7 @@ public class StateService {
     private final ReminderLogRepository reminderLogs;
     private final UserDataRepository userData;
     private final ObjectMapper json;
+    private final ReminderCacheInvalidator reminderCache;
 
     @Transactional(readOnly = true)
     public StateDto export(UUID userId) {
@@ -189,6 +191,7 @@ public class StateService {
         data.setDietJson(dietJson);
         data.setRevision(data.getRevision() + 1);
         userData.save(data);
+        reminderCache.invalidate();
         return export(userId);
     }
 

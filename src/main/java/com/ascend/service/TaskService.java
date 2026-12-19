@@ -7,6 +7,7 @@ import com.ascend.domain.UserData;
 import com.ascend.dto.TaskDto;
 import com.ascend.dto.TaskRequest;
 import com.ascend.reminder.RecurrenceRules;
+import com.ascend.reminder.ReminderCacheInvalidator;
 import com.ascend.repo.GoalRepository;
 import com.ascend.repo.ReminderLogRepository;
 import com.ascend.repo.TaskRepository;
@@ -30,6 +31,7 @@ public class TaskService {
     private final ReminderLogRepository reminderLogs;
     private final SettingsService settings;
     private final UserDataRepository userData;
+    private final ReminderCacheInvalidator reminderCache;
 
     @Transactional(readOnly = true)
     public List<TaskDto> list(UUID userId) {
@@ -98,6 +100,7 @@ public class TaskService {
      * so the app notices on its next check and an older copy can't overwrite the change.
      */
     private void bump(UUID userId) {
+        reminderCache.invalidate();
         UserData d = userData.findById(userId).orElseGet(() -> new UserData(userId));
         d.setRevision(d.getRevision() + 1);
         userData.save(d);

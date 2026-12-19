@@ -3,6 +3,7 @@ package com.ascend.service;
 import com.ascend.domain.UserSettings;
 import com.ascend.dto.SettingsDto;
 import com.ascend.dto.SettingsRequest;
+import com.ascend.reminder.ReminderCacheInvalidator;
 import com.ascend.repo.UserSettingsRepository;
 import com.ascend.web.ApiException;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class SettingsService {
     private final UserSettingsRepository repo;
+    private final ReminderCacheInvalidator reminderCache;
 
     @Transactional
     public UserSettings getOrCreate(UUID userId) {
@@ -33,7 +35,9 @@ public class SettingsService {
     public SettingsDto update(UUID userId, SettingsRequest r) {
         UserSettings s = getOrCreate(userId);
         apply(s, r);
-        return toDto(repo.save(s));
+        SettingsDto dto = toDto(repo.save(s));
+        reminderCache.invalidate();
+        return dto;
     }
 
     public void apply(UserSettings s, SettingsRequest r) {
@@ -67,6 +71,7 @@ public class SettingsService {
         UserSettings s = getOrCreate(userId);
         s.setTelegramChatId(chatId);
         repo.save(s);
+        reminderCache.invalidate();
     }
 
     /** The user's time zone, falling back to IST if the stored value is somehow invalid. */
