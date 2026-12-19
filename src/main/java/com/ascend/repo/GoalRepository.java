@@ -17,6 +17,12 @@ public interface GoalRepository extends JpaRepository<Goal, UUID> {
 
     void deleteByUserId(UUID userId);
 
+    /** Same child-first rule as task_done_dates: goal_logs FK has no cascade in production. */
+    @Modifying
+    @Query(value = "delete from goal_logs where goal_id in "
+            + "(select id from goals where user_id = :userId)", nativeQuery = true)
+    int deleteLogsByUserId(@Param("userId") UUID userId);
+
     @Modifying
     @Query("update Goal g set g.parentId = null where g.userId = :userId and g.parentId = :parentId")
     int clearParent(@Param("userId") UUID userId, @Param("parentId") UUID parentId);

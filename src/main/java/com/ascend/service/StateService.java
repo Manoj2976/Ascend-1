@@ -73,7 +73,12 @@ public class StateService {
     public StateDto replace(UUID userId, StateDto in) {
         validateSizes(in);
 
-        UserData data = userData.findById(userId).orElseGet(() -> new UserData(userId));
+        // Serialise replaces per account: two devices/tabs syncing at once
+        // could otherwise interleave delete/re-insert and violate the
+        // task_done_dates / goal_logs FKs (production SQLState 23503).
+        if (userData.findById(userId).isEmpty()) userData.saveAndFlush(new UserData(userId));
+        UserData data = userData.findByUserIdForUpdate(userId)
+                .orElseThrow(() -> ApiException.conflict("Your data changed on another device. Reload to get the latest version."));
         if (in.revision() != null && in.revision() != data.getRevision()) {
             throw ApiException.conflict("Your data changed on another device. Reload to get the latest version.");
         }
@@ -89,6 +94,11 @@ public class StateService {
         tasks.findByUserId(userId).stream().map(Task::getId)
                 .filter(id -> !incomingTaskIds.contains(id))
                 .forEach(reminderLogs::deleteByTaskId);
+        // Children before parents: production FKs on the element-collection
+        // tables have no ON DELETE CASCADE, so bulk-deleting tasks/goals
+        // first can fail with SQLState 23503 while done-dates/logs remain.
+        tasks.deleteDoneDatesByUserId(userId);
+        goals.deleteLogsByUserId(userId);
         tasks.deleteByUserId(userId);
         goals.deleteByUserId(userId);
         journal.deleteByUserId(userId);

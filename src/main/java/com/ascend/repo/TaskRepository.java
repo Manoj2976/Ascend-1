@@ -18,6 +18,16 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
     void deleteByUserId(UUID userId);
 
+    /**
+     * Element-collection rows first: the production FK from task_done_dates
+     * to tasks has no ON DELETE CASCADE, so a bulk parent delete can violate
+     * it (SQLState 23503) — delete the children explicitly, in order.
+     */
+    @Modifying
+    @Query(value = "delete from task_done_dates where task_id in "
+            + "(select id from tasks where user_id = :userId)", nativeQuery = true)
+    int deleteDoneDatesByUserId(@Param("userId") UUID userId);
+
     /** Tasks that have a time and could occur on {@code today}; exact recurrence is checked in Java. */
     @Query("select t from Task t where t.userId = :userId and t.time is not null and t.date <= :today "
             + "and (t.repeat <> com.ascend.domain.Repeat.NONE or t.date = :today)")
