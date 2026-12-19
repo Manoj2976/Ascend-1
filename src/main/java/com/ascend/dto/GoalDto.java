@@ -1,5 +1,7 @@
 package com.ascend.dto;
 
+import jakarta.validation.constraints.Size;
+
 import java.util.Map;
 
 public record GoalDto(
@@ -12,5 +14,5 @@ public record GoalDto(
         String month,
         String deadline,
         String parentId,
-        Map<String, Integer> logs) {
+        @Size(max = 10000) Map<String, Integer> logs) {
 }

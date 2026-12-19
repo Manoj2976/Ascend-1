@@ -24,6 +24,14 @@ import java.util.*;
 @RequiredArgsConstructor
 public class StateService {
     private static final int MAX_ITEMS = 5000;
+    private static final int MAX_JOURNAL_ENTRIES = 10_000;
+    private static final int MAX_FOCUS_ENTRIES = 10_000;
+    private static final int MAX_LOGS_PER_GOAL = 10_000;
+    private static final int MAX_TOTAL_GOAL_LOGS = 50_000;
+    private static final int MAX_DONE_DATES_PER_TASK = 10_000;
+    private static final int MAX_TOTAL_DONE_DATES = 100_000;
+    /** Minutes in a week: a sane ceiling for one day's focus total (clipped, not rejected). */
+    private static final int MAX_FOCUS_MINUTES_PER_DAY = 10_080;
     private static final int MAX_TIMETABLE_CHARS = 500_000;
     private static final int MAX_DIET_CHARS = 2_000_000;
 
@@ -62,9 +70,7 @@ public class StateService {
     /** Replaces everything the user has with the given state. */
     @Transactional
     public StateDto replace(UUID userId, StateDto in) {
-        if (size(in.tasks()) > MAX_ITEMS || size(in.goals()) > MAX_ITEMS || size(in.applications()) > MAX_ITEMS) {
-            throw ApiException.badRequest("Too many items to import");
-        }
+        validateSizes(in);
 
         UserData data = userData.findById(userId).orElseGet(() -> new UserData(userId));
         if (in.revision() != null && in.revision() != data.getRevision()) {
@@ -171,7 +177,7 @@ public class StateService {
                 FocusLog f = new FocusLog();
                 f.setUserId(userId);
                 f.setDate(day);
-                f.setMinutes(v);
+                f.setMinutes(Math.min(v, MAX_FOCUS_MINUTES_PER_DAY));
                 focus.save(f);
             });
         }
@@ -193,6 +199,41 @@ public class StateService {
         userData.save(data);
         reminderCache.invalidate();
         return export(userId);
+    }
+
+    /**
+     * Generous abuse caps on an import (years of daily data). Collection
+     * counts over a cap reject the whole import, same as the long-standing
+     * tasks/goals/applications cap; nothing here can reject the owner's
+     * real data. Focus minutes are clipped instead (see replace()).
+     * Static and package-visible so it can be unit tested without the DB.
+     */
+    static void validateSizes(StateDto in) {
+        if (in == null) throw ApiException.badRequest("Nothing to import");
+        if (size(in.tasks()) > MAX_ITEMS || size(in.goals()) > MAX_ITEMS
+                || size(in.applications()) > MAX_ITEMS
+                || size(in.journal()) > MAX_JOURNAL_ENTRIES
+                || size(in.focus()) > MAX_FOCUS_ENTRIES) {
+            throw ApiException.badRequest("Too many items to import");
+        }
+        long totalGoalLogs = 0;
+        if (in.goals() != null) {
+            for (GoalDto g : in.goals()) {
+                int logs = g == null ? 0 : size(g.logs());
+                if (logs > MAX_LOGS_PER_GOAL) throw ApiException.badRequest("Too many items to import");
+                totalGoalLogs += logs;
+                if (totalGoalLogs > MAX_TOTAL_GOAL_LOGS) throw ApiException.badRequest("Too many items to import");
+            }
+        }
+        long totalDoneDates = 0;
+        if (in.tasks() != null) {
+            for (TaskDto t : in.tasks()) {
+                int done = t == null ? 0 : size(t.doneDates());
+                if (done > MAX_DONE_DATES_PER_TASK) throw ApiException.badRequest("Too many items to import");
+                totalDoneDates += done;
+                if (totalDoneDates > MAX_TOTAL_DONE_DATES) throw ApiException.badRequest("Too many items to import");
+            }
+        }
     }
 
     /**
@@ -255,6 +296,10 @@ public class StateService {
 
     private static int size(Collection<?> c) {
         return c == null ? 0 : c.size();
+    }
+
+    private static int size(Map<?, ?> m) {
+        return m == null ? 0 : m.size();
     }
 
     private static String clip(String s, int max, String fallback) {

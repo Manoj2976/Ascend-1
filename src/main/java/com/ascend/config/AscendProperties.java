@@ -13,7 +13,8 @@ public record AscendProperties(
         Vapid vapid,
         Telegram telegram,
         Reminders reminders,
-        Mail mail) {
+        Mail mail,
+        RateLimit rateLimit) {
 
     public record Jwt(String secret, int expiryHours) {}
 
@@ -38,6 +39,16 @@ public record AscendProperties(
     }
 
     public record Reminders(long tickMs) {}
+
+    /**
+     * Auth-endpoint rate limits per hour (see AuthRateLimiter). Any value
+     * left at 0 falls back to the generous built-in default, so a partial
+     * config can never accidentally lock the owner out.
+     */
+    public record RateLimit(int registerAccountPerHour, int registerIpPerHour,
+                            int loginAccountPerHour, int loginIpPerHour,
+                            int otpVerifyAccountPerHour, int otpVerifyIpPerHour,
+                            int resendAccountPerHour, int resendIpPerHour) {}
 
     /**
      * OTP mail (signup verification and, when enabled, the sign-in second

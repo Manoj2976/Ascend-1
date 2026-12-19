@@ -22,7 +22,7 @@ import java.util.Map;
  * ({@code api/mail-relay.js} on Vercel), which delivers via iCloud SMTP.
  * Needed because Render's free tier blocks outbound SMTP ports; the relay
  * runs where SMTP is allowed and keeps the iCloud sender. Requests are
- * HMAC-SHA256 signed over {@code timestamp + "." + body} with the shared
+ * HMAC-SHA512 signed over {@code timestamp + "." + body} with the shared
  * MAIL_RELAY_SECRET. The secret and message body are never logged.
  */
 @Component
@@ -60,7 +60,7 @@ public class MailRelayClient {
                     .timeout(Duration.ofSeconds(15))
                     .header("Content-Type", "application/json")
                     .header("X-Ascend-Timestamp", timestamp)
-                    .header("X-Ascend-Signature", "sha256=" + sign(mail.relaySecret(), timestamp, body))
+                    .header("X-Ascend-Signature", "sha512=" + sign(mail.relaySecret(), timestamp, body))
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -76,8 +76,8 @@ public class MailRelayClient {
     }
 
     static String sign(String secret, String timestamp, String body) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        Mac mac = Mac.getInstance("HmacSHA512");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
         return HexFormat.of().formatHex(mac.doFinal((timestamp + "." + body).getBytes(StandardCharsets.UTF_8)));
     }
 }

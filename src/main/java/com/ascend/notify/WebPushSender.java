@@ -38,7 +38,7 @@ public class WebPushSender {
             service = new PushService(vapid.publicKey(), vapid.privateKey(), vapid.subject());
             log.info("Web Push enabled.");
         } catch (Exception e) {
-            log.error("Web Push disabled: VAPID keys are invalid ({}).", e.getMessage());
+            log.error("Web Push disabled: VAPID keys are invalid ({}).", e.getClass().getSimpleName());
         }
     }
 
@@ -61,7 +61,7 @@ public class WebPushSender {
             log.warn("Push service answered HTTP {}", status);
             return Outcome.FAILED;
         } catch (Exception e) {
-            log.warn("Push send failed: {}", e.toString());
+            log.warn("Push send failed: {}", e.getClass().getSimpleName()); // message may contain the subscription endpoint
             return Outcome.FAILED;
         }
     }

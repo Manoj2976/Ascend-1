@@ -35,7 +35,16 @@ ascend:
     secret: ${JWT_SECRET:}            # >= 32 chars. If empty a random one is generated (logins reset on restart).
     expiry-hours: ${JWT_EXPIRY_HOURS:24}
   cors-origins: ${CORS_ORIGINS:http://localhost:5173}   # comma-separated, e.g. https://your-app.vercel.app
-  allow-registration: ${ALLOW_REGISTRATION:true}         # set false after you create your account
+  allow-registration: ${ALLOW_REGISTRATION:true}         # registration stays OPEN for users; auth rate limits below protect it
+  rate-limit:                                            # per hour; generous so the owner is never locked out (0 = built-in default)
+    register-account-per-hour: ${RATE_LIMIT_REGISTER_ACCOUNT_PER_HOUR:5}
+    register-ip-per-hour: ${RATE_LIMIT_REGISTER_IP_PER_HOUR:10}
+    login-account-per-hour: ${RATE_LIMIT_LOGIN_ACCOUNT_PER_HOUR:20}
+    login-ip-per-hour: ${RATE_LIMIT_LOGIN_IP_PER_HOUR:100}
+    otp-verify-account-per-hour: ${RATE_LIMIT_OTP_VERIFY_ACCOUNT_PER_HOUR:20}
+    otp-verify-ip-per-hour: ${RATE_LIMIT_OTP_VERIFY_IP_PER_HOUR:100}
+    resend-account-per-hour: ${RATE_LIMIT_RESEND_ACCOUNT_PER_HOUR:10}
+    resend-ip-per-hour: ${RATE_LIMIT_RESEND_IP_PER_HOUR:30}
   vapid:
     public-key: ${VAPID_PUBLIC_KEY:}
     private-key: ${VAPID_PRIVATE_KEY:}

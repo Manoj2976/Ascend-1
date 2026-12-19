@@ -9,6 +9,15 @@ spring:
       ddl-auto: create-drop
 
 ascend:
+  rate-limit:   # tests make many same-IP auth calls in one context; AuthRateLimitIntegrationTest overrides these low
+    register-account-per-hour: 10000
+    register-ip-per-hour: 10000
+    login-account-per-hour: 10000
+    login-ip-per-hour: 10000
+    otp-verify-account-per-hour: 10000
+    otp-verify-ip-per-hour: 10000
+    resend-account-per-hour: 10000
+    resend-ip-per-hour: 10000
   jwt:
     secret: "test-secret-test-secret-test-secret-1234"
   reminders:

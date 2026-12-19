@@ -17,7 +17,7 @@ class JwtServiceTest {
     void issuedTokenExpiresExactly24HoursAfterIssueByConfiguredLifetime() {
         AscendProperties props = new AscendProperties(
                 new AscendProperties.Jwt("test-secret-test-secret-test-secret-1234", 24),
-                "", true, null, null, null, null);
+                "", true, null, null, null, null, null);
         JwtService jwt = new JwtService(props);
         UUID userId = UUID.randomUUID();
 

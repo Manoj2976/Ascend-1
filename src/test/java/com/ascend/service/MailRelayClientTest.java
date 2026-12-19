@@ -22,7 +22,7 @@ class MailRelayClientTest {
     private MailRelayClient client(HttpClient http, String url, String secret) {
         var mail = new AscendProperties.Mail("", "", "", "", "http://localhost:5173",
                 10, 5, 60, 5, true, url, secret);
-        var props = new AscendProperties(null, "", true, null, null, null, mail);
+        var props = new AscendProperties(null, "", true, null, null, null, mail, null);
         return new MailRelayClient(props, new ObjectMapper(), http);
     }
 
@@ -61,8 +61,16 @@ class MailRelayClientTest {
         String body = bodyOf(request);
         assertTrue(body.contains("\"to\":\"user@example.com\""));
         String timestamp = request.headers().firstValue("X-Ascend-Timestamp").orElseThrow();
-        assertEquals("sha256=" + MailRelayClient.sign("shared-secret", timestamp, body),
-                request.headers().firstValue("X-Ascend-Signature").orElseThrow());
+        String signature = request.headers().firstValue("X-Ascend-Signature").orElseThrow();
+        assertEquals("sha512=" + MailRelayClient.sign("shared-secret", timestamp, body), signature);
+        // Independently recompute HMAC-SHA512 over timestamp + "." + rawBody.
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA512");
+        mac.init(new javax.crypto.spec.SecretKeySpec(
+                "shared-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
+        String expected = java.util.HexFormat.of().formatHex(
+                mac.doFinal((timestamp + "." + body).getBytes(StandardCharsets.UTF_8)));
+        assertEquals("sha512=" + expected, signature);
+        assertEquals(128, expected.length());
     }
 
     @Test

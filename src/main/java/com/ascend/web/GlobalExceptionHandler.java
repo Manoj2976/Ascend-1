@@ -20,14 +20,16 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> api(ApiException e) {
+        ResponseEntity.BodyBuilder res = ResponseEntity.status(e.status());
+        if (e.retryAfterSeconds() > 0) res.header("Retry-After", Long.toString(e.retryAfterSeconds()));
         if (e.code() == null) {
-            return ResponseEntity.status(e.status()).body(Map.of("error", e.getMessage()));
+            return res.body(Map.of("error", e.getMessage()));
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("code", e.code());
         body.put("message", e.getMessage());
         if (e.email() != null) body.put("email", e.email());
-        return ResponseEntity.status(e.status()).body(body);
+        return res.body(body);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -44,7 +46,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> conflict(DataIntegrityViolationException e) {
-        log.warn("Data integrity violation: {}", e.getMostSpecificCause().getMessage());
+        log.warn("Data integrity violation ({})", e.getMostSpecificCause().getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "Conflicts with existing data"));
     }
 

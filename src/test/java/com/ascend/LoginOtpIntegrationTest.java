@@ -143,7 +143,7 @@ class LoginOtpIntegrationTest {
         User user = users.findByEmail(email).orElseThrow();
         List<EmailVerificationToken> stored = tokens.findByUserAndPurposeOrderByCreatedAtDesc(user, Purpose.LOGIN);
         assertEquals(1, stored.size());
-        assertEquals(sha256("login:" + email + ":" + code), stored.get(0).getCodeHash());
+        assertEquals(sha512("login:" + email + ":" + code), stored.get(0).getCodeHash());
         assertTrue(stored.get(0).getExpiresAt().isAfter(Instant.now()));
         assertTrue(stored.get(0).getExpiresAt().isBefore(Instant.now().plus(11, ChronoUnit.MINUTES)));
 
@@ -297,5 +297,10 @@ class LoginOtpIntegrationTest {
     private static String sha256(String value) throws Exception {
         return HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String sha512(String value) throws Exception {
+        return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-512").digest(value.getBytes(StandardCharsets.UTF_8)));
     }
 }

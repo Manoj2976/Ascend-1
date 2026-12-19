@@ -41,8 +41,10 @@ import java.util.Locale;
  * </ul>
  *
  * <p>Codes are generated with {@link SecureRandom}; only a purpose-separated
- * SHA-256 hash is stored ({@code email + ":" + code} for verification,
- * {@code "login:" + email + ":" + code} for sign-in), so a code from one
+ * SHA-512 hash is stored ({@code email + ":" + code} for verification,
+ * {@code "login:" + email + ":" + code} for sign-in; legacy SHA-256 code
+ * hashes from before the upgrade are still accepted so in-flight codes
+ * keep working), so a code from one
  * flow can never be replayed in the other. A challenge expires after a few
  * minutes (default 10), allows a small number of wrong guesses (default 5)
  * before it is invalidated, is single-use, and issuing a new one invalidates
@@ -216,7 +218,7 @@ public class EmailVerificationService {
         random.nextBytes(bytes);
         String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         tokens.save(new EmailVerificationToken(
-                user, hash(rawToken), hash(codeHashInput(user.getEmail(), purpose, code)),
+                user, hash(rawToken), codeHash(codeHashInput(user.getEmail(), purpose, code)),
                 now.plus(Duration.ofMinutes(expiryMinutes())), purpose));
 
         String email = user.getEmail();
@@ -253,10 +255,8 @@ public class EmailVerificationService {
             }
             throw invalid();
         }
-        String candidate = hash(codeHashInput(user.getEmail(), purpose, code.trim()));
-        boolean matches = challenge.getCodeHash() != null && MessageDigest.isEqual(
-                candidate.getBytes(StandardCharsets.UTF_8),
-                challenge.getCodeHash().getBytes(StandardCharsets.UTF_8));
+        boolean matches = codeHashMatches(challenge.getCodeHash(),
+                codeHashInput(user.getEmail(), purpose, code.trim()));
         if (!matches) {
             challenge.setAttempts(challenge.getAttempts() + 1);
             if (challenge.getAttempts() >= maxAttempts()) challenge.setUsedAt(now);
@@ -327,7 +327,7 @@ public class EmailVerificationService {
         JavaMailSender sender = useRelay ? null : mailSender.getIfAvailable();
         if (!useRelay && (sender == null || mail == null || !mail.configured())) {
             log.warn("Mail is not configured (no MAIL_RELAY_URL/SECRET, SMTP_HOST unset); {} email for {} "
-                    + "was not sent. The user can request a new code once mail is set up.", purpose, email);
+                    + "was not sent. The user can request a new code once mail is set up.", purpose, maskEmail(email));
             return;
         }
         long expiry = expiryMinutes();
@@ -368,17 +368,58 @@ public class EmailVerificationService {
                 sender.send(message);
             }
         } catch (RuntimeException e) {
-            // Never log the code/link. The user can resend; no JWT was issued.
-            log.warn("Could not send {} email to {}: {}", purpose, email, e.getMessage());
+            // Never log the code/link, the full email, or the exception
+            // message (SMTP errors can echo the recipient). The user can
+            // resend; no JWT was issued.
+            log.warn("Could not send {} email to {}: {}", purpose, maskEmail(email),
+                    e.getClass().getSimpleName());
         }
     }
 
+    /** a***@domain — enough to recognise the account in logs, not the full address. */
+    static String maskEmail(String email) {
+        if (email == null || email.isBlank()) return "(none)";
+        String e = email.trim();
+        int at = e.indexOf('@');
+        if (at <= 0) return "***";
+        return e.charAt(0) + "***" + e.substring(at);
+    }
+
+    /**
+     * SHA-256 for the emailed link token only: it is 32 random bytes, so
+     * preimage resistance is already far beyond brute force and existing
+     * token_hash lookups stay unchanged.
+     */
     static String hash(String value) {
+        return digest("SHA-256", value);
+    }
+
+    /** New OTP code hashes are SHA-512 (128 hex chars; column widened to match). */
+    static String codeHash(String value) {
+        return digest("SHA-512", value);
+    }
+
+    /**
+     * Accept the new SHA-512 code hash and the legacy SHA-256 one (codes
+     * issued before the upgrade, valid for their remaining ~10 minutes).
+     * Both comparisons always run, constant-time via MessageDigest.isEqual.
+     */
+    static boolean codeHashMatches(String storedHash, String codeHashInput) {
+        if (storedHash == null) return false;
+        byte[] stored = storedHash.getBytes(StandardCharsets.UTF_8);
+        boolean sha512 = MessageDigest.isEqual(
+                codeHash(codeHashInput).getBytes(StandardCharsets.UTF_8), stored);
+        boolean legacySha256 = MessageDigest.isEqual(
+                hash(codeHashInput).getBytes(StandardCharsets.UTF_8), stored);
+        return sha512 | legacySha256;
+    }
+
+    private static String digest(String algorithm, String value) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance(algorithm).digest(value.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
+            throw new IllegalStateException(algorithm + " is not available", e);
         }
     }
 }

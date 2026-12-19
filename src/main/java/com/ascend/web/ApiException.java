@@ -12,16 +12,22 @@ public class ApiException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
     private final String email;
+    private final long retryAfterSeconds;
 
     public ApiException(HttpStatus status, String message) {
         this(status, message, null, null);
     }
 
     public ApiException(HttpStatus status, String message, String code, String email) {
+        this(status, message, code, email, 0);
+    }
+
+    public ApiException(HttpStatus status, String message, String code, String email, long retryAfterSeconds) {
         super(message);
         this.status = status;
         this.code = code;
         this.email = email;
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 
     public HttpStatus status() {
@@ -34,6 +40,17 @@ public class ApiException extends RuntimeException {
 
     public String email() {
         return email;
+    }
+
+    /** Seconds for the Retry-After header; 0 means no header. */
+    public long retryAfterSeconds() {
+        return retryAfterSeconds;
+    }
+
+    /** Generic rate-limit error: reveals nothing about which limit was hit. */
+    public static ApiException tooManyRequests(long retryAfterSeconds) {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS,
+                "Too many attempts. Try again later.", null, null, Math.max(1, retryAfterSeconds));
     }
 
     public static ApiException badRequest(String msg) {

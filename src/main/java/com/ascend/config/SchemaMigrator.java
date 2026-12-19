@@ -60,13 +60,16 @@ public class SchemaMigrator {
                 + "id UUID PRIMARY KEY, "
                 + "user_id UUID NOT NULL, "
                 + "token_hash VARCHAR(64) NOT NULL UNIQUE, "
-                + "code_hash VARCHAR(64), "
+                + "code_hash VARCHAR(128), "
                 + "purpose VARCHAR(32), "
                 + "attempts INTEGER NOT NULL DEFAULT 0, "
                 + "expires_at TIMESTAMP WITH TIME ZONE NOT NULL, "
                 + "used_at TIMESTAMP WITH TIME ZONE, "
                 + "created_at TIMESTAMP WITH TIME ZONE NOT NULL)");
-        jdbc.execute("ALTER TABLE email_verification_tokens ADD COLUMN IF NOT EXISTS code_hash VARCHAR(64)");
+        jdbc.execute("ALTER TABLE email_verification_tokens ADD COLUMN IF NOT EXISTS code_hash VARCHAR(128)");
+        // OTP code hashes upgraded SHA-256 -> SHA-512 (128 hex chars):
+        // widen existing columns; legacy 64-char hashes remain valid.
+        jdbc.execute("ALTER TABLE email_verification_tokens ALTER COLUMN code_hash TYPE VARCHAR(128)");
         jdbc.execute("ALTER TABLE email_verification_tokens ADD COLUMN IF NOT EXISTS purpose VARCHAR(32)");
         jdbc.execute("ALTER TABLE email_verification_tokens ADD COLUMN IF NOT EXISTS "
                 + "attempts INTEGER NOT NULL DEFAULT 0");

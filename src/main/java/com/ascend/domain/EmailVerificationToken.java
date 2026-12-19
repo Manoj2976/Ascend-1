@@ -34,7 +34,7 @@ public class EmailVerificationToken {
     @Column(name = "token_hash", nullable = false, unique = true, length = 64)
     private String tokenHash;
 
-    @Column(name = "code_hash", length = 64)
+    @Column(name = "code_hash", length = 128) // SHA-512 hex (legacy SHA-256 rows are 64)
     private String codeHash;
 
     /** Null on rows created before login OTP existed; treated as EMAIL_VERIFICATION. */

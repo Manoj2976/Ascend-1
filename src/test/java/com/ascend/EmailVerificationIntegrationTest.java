@@ -297,7 +297,7 @@ class EmailVerificationIntegrationTest {
         User user = users.findByEmail(email).orElseThrow();
         List<EmailVerificationToken> stored = tokens.findByUser(user);
         assertEquals(1, stored.size());
-        assertEquals(sha256(email + ":" + code), stored.get(0).getCodeHash());
+        assertEquals(sha512(email + ":" + code), stored.get(0).getCodeHash());
         assertEquals(sha256(rawToken), stored.get(0).getTokenHash());
         assertNotEquals(code, stored.get(0).getCodeHash());
         assertNotEquals(rawToken, stored.get(0).getTokenHash());
@@ -306,8 +306,28 @@ class EmailVerificationIntegrationTest {
                 "OTP should expire in about 10 minutes");
     }
 
+    @Test
+    void legacySha256CodeHashStillVerifies() throws Exception {
+        // A code issued before the SHA-512 upgrade (stored SHA-256 hash)
+        // must still verify for its remaining lifetime.
+        String email = "verify-legacy-hash@example.com";
+        register(email);
+        String code = latestMailedCode(email);
+        User user = users.findByEmail(email).orElseThrow();
+        EmailVerificationToken stored = tokens.findByUser(user).get(0);
+        assertEquals(128, stored.getCodeHash().length()); // new codes: SHA-512 hex
+        stored.setCodeHash(sha256(email + ":" + code));
+        tokens.save(stored);
+        verifyCode(email, code, 200);
+    }
+
     private static String sha256(String value) throws Exception {
         return HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String sha512(String value) throws Exception {
+        return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-512").digest(value.getBytes(StandardCharsets.UTF_8)));
     }
 }
