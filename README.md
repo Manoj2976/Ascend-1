@@ -180,6 +180,25 @@ credentials stay configurable through these variables if the address ever change
 is unset, no mail is sent but registration still succeeds — the user can resend once SMTP is
 configured, so configure SMTP **before** opening registration.
 
+**Render Free blocks outbound SMTP ports (25/465/587)**, so direct iCloud SMTP
+from Render times out. Use the signed HTTPS relay instead: Ascend-2's
+`api/mail-relay.js` Vercel Function sends via iCloud SMTP from Vercel (where
+587 is allowed). Set the SMTP variables above **on Vercel** (plus
+`MAIL_RELAY_SECRET`), and on Render set:
+
+```
+MAIL_RELAY_URL=https://ascend-2-ten.vercel.app/api/mail-relay
+MAIL_RELAY_SECRET=<same long random secret as Vercel>
+LOGIN_OTP_ENABLED=false
+```
+
+Requests are HMAC-SHA256 signed with the shared secret; when the relay is
+configured it is used instead of direct SMTP (direct SMTP remains the
+fallback for hosts that allow it, e.g. Oracle). Generate the secret yourself
+(e.g. a password manager's generator, 32+ characters) and paste it into both
+dashboards — never commit it or send it in chat. Keep `LOGIN_OTP_ENABLED=false`
+until a real test code arrives through the relay, then flip it to `true`.
+
 ## Moving your data from the browser to the database
 
 In the web app: **Settings → Export**, then:

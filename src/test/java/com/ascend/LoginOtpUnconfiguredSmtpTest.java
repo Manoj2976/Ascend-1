@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "ascend.mail.host=",
         "ascend.mail.username=",
         "ascend.mail.password=",
-        "ascend.mail.from="
+        "ascend.mail.from=", "ascend.mail.relay-url=", "ascend.mail.relay-secret="
 })
 class LoginOtpUnconfiguredSmtpTest {
     @Autowired MockMvc mvc;

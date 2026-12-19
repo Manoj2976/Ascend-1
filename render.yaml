@@ -51,3 +51,7 @@ services:
         value: "false"       # two-step sign-in (password, then emailed OTP). Flip to "true" in the
                              # dashboard ONLY after SMTP_PASSWORD is set and a test code was received;
                              # existing services do not pick up this file automatically.
+      - key: MAIL_RELAY_URL
+        value: https://ascend-2-ten.vercel.app/api/mail-relay  # signed HTTPS relay; Render Free blocks SMTP ports
+      - key: MAIL_RELAY_SECRET
+        sync: false          # must match Vercel MAIL_RELAY_SECRET exactly; set in dashboard only

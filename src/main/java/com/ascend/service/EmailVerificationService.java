@@ -69,16 +69,19 @@ public class EmailVerificationService {
     private final UserRepository users;
     private final EmailVerificationTokenRepository tokens;
     private final ObjectProvider<JavaMailSender> mailSender;
+    private final MailRelayClient relay;
     private final AscendProperties.Mail mail;
     private final SecureRandom random = new SecureRandom();
 
     public EmailVerificationService(UserRepository users,
                                     EmailVerificationTokenRepository tokens,
                                     ObjectProvider<JavaMailSender> mailSender,
+                                    MailRelayClient relay,
                                     AscendProperties props) {
         this.users = users;
         this.tokens = tokens;
         this.mailSender = mailSender;
+        this.relay = relay;
         this.mail = props.mail();
     }
 
@@ -87,9 +90,10 @@ public class EmailVerificationService {
         return mail != null && mail.loginOtpEnabled();
     }
 
-    /** Enabled AND a fully configured SMTP sender exists to deliver codes. */
+    /** Enabled AND a delivery path exists: signed HTTPS relay or direct SMTP. */
     public boolean loginOtpReady() {
-        return loginOtpEnabled() && mail.fullyConfigured() && mailSender.getIfAvailable() != null;
+        return loginOtpEnabled() && mail != null
+                && (relay.configured() || (mail.fullyConfigured() && mailSender.getIfAvailable() != null));
     }
 
     // ───────────────────────── signup verification ─────────────────────────
@@ -319,42 +323,50 @@ public class EmailVerificationService {
     }
 
     private void sendOtpEmail(String email, Purpose purpose, String code, String rawToken) {
-        JavaMailSender sender = mailSender.getIfAvailable();
-        if (sender == null || mail == null || !mail.configured()) {
-            log.warn("SMTP is not configured (SMTP_HOST unset); {} email for {} was not sent. "
-                    + "The user can request a new code once mail is set up.", purpose, email);
+        boolean useRelay = relay.configured();
+        JavaMailSender sender = useRelay ? null : mailSender.getIfAvailable();
+        if (!useRelay && (sender == null || mail == null || !mail.configured())) {
+            log.warn("Mail is not configured (no MAIL_RELAY_URL/SECRET, SMTP_HOST unset); {} email for {} "
+                    + "was not sent. The user can request a new code once mail is set up.", purpose, email);
             return;
         }
         long expiry = expiryMinutes();
         String expiryText = expiry + (expiry == 1 ? " minute" : " minutes");
-
-        SimpleMailMessage message = new SimpleMailMessage();
-        String from = mail.from() != null && !mail.from().isBlank() ? mail.from().trim()
-                : (mail.username() == null ? null : mail.username().trim());
-        if (from != null && !from.isBlank()) message.setFrom(from);
-        message.setTo(email);
+        String subject;
+        String text;
         if (purpose == Purpose.LOGIN) {
-            message.setSubject("Your Ascend sign-in code");
-            message.setText("Someone is signing in to Ascend with your email and password.\n\n"
+            subject = "Your Ascend sign-in code";
+            text = "Someone is signing in to Ascend with your email and password.\n\n"
                     + "Your sign-in code is: " + code + "\n\n"
                     + "Enter it in the app to finish signing in. The code expires in "
                     + expiryText + " and can be used once.\n\n"
-                    + "If this was not you, do not share this code with anyone, and change your password.\n");
+                    + "If this was not you, do not share this code with anyone, and change your password.\n";
         } else {
             String frontend = mail.frontendUrl() == null || mail.frontendUrl().isBlank()
                     ? "http://localhost:5173" : mail.frontendUrl().trim();
             while (frontend.endsWith("/")) frontend = frontend.substring(0, frontend.length() - 1);
             String link = frontend + "/verify-email?token=" + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
-            message.setSubject("Your Ascend verification code");
-            message.setText("Welcome to Ascend!\n\n"
+            subject = "Your Ascend verification code";
+            text = "Welcome to Ascend!\n\n"
                     + "Your verification code is: " + code + "\n\n"
                     + "Enter it in the app to verify your email. The code expires in "
                     + expiryText + " and can be used once.\n\n"
                     + "Or open this link instead:\n" + link + "\n\n"
-                    + "If you did not create an Ascend account, you can ignore this email.\n");
+                    + "If you did not create an Ascend account, you can ignore this email.\n";
         }
         try {
-            sender.send(message);
+            if (useRelay) {
+                relay.send(email, subject, text);
+            } else {
+                SimpleMailMessage message = new SimpleMailMessage();
+                String from = mail.from() != null && !mail.from().isBlank() ? mail.from().trim()
+                        : (mail.username() == null ? null : mail.username().trim());
+                if (from != null && !from.isBlank()) message.setFrom(from);
+                message.setTo(email);
+                message.setSubject(subject);
+                message.setText(text);
+                sender.send(message);
+            }
         } catch (RuntimeException e) {
             // Never log the code/link. The user can resend; no JWT was issued.
             log.warn("Could not send {} email to {}: {}", purpose, email, e.getMessage());

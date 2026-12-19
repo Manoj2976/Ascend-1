@@ -51,15 +51,24 @@ public record AscendProperties(
     public record Mail(String host, String username, String password, String from, String frontendUrl,
                        long verificationExpiryMinutes, int verificationMaxAttempts,
                        long resendCooldownSeconds, int resendMaxPerHour,
-                       boolean loginOtpEnabled) {
+                       boolean loginOtpEnabled, String relayUrl, String relaySecret) {
         /** Enough to attempt sending at all (signup mail degrades gracefully). */
         public boolean configured() {
             return host != null && !host.isBlank();
         }
 
-        /** Fully configured sender; required before login OTP may be enforced. */
+        /** Fully configured direct-SMTP sender. */
         public boolean fullyConfigured() {
             return configured() && notBlank(username) && notBlank(password) && notBlank(from);
+        }
+
+        /**
+         * Signed HTTPS mail relay (Ascend-2 api/mail-relay.js on Vercel).
+         * Preferred on Render Free, which blocks outbound SMTP ports; the
+         * relay sends via iCloud SMTP from Vercel instead.
+         */
+        public boolean relayConfigured() {
+            return notBlank(relayUrl) && notBlank(relaySecret);
         }
 
         private static boolean notBlank(String s) {
