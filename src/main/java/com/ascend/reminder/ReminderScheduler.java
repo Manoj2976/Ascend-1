@@ -9,6 +9,7 @@ import com.ascend.repo.UserSettingsRepository;
 import com.ascend.service.SettingsService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -35,6 +36,7 @@ import java.util.UUID;
  * backend, or reminders will be sent once per instance.
  */
 @Component
+@DependsOn("schemaMigrator") // migration must add new columns before the first cache refresh queries them
 @Slf4j
 public class ReminderScheduler {
     private final UserSettingsRepository settings;
