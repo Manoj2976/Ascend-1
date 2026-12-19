@@ -2,15 +2,26 @@ package com.ascend;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,15 +36,43 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApiIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
+    @MockBean JavaMailSender mailSender;
+
+    private final List<SimpleMailMessage> sentMail = new ArrayList<>();
+
+    @BeforeEach
+    void captureMail() {
+        sentMail.clear();
+        doAnswer(inv -> {
+            sentMail.add(inv.getArgument(0));
+            return null;
+        }).when(mailSender).send(any(SimpleMailMessage.class));
+    }
 
     private JsonNode send(org.springframework.test.web.servlet.RequestBuilder req, int expectedStatus) throws Exception {
         String body = mvc.perform(req).andExpect(status().is(expectedStatus)).andReturn().getResponse().getContentAsString();
         return body.isBlank() ? mapper.nullNode() : mapper.readTree(body);
     }
 
+    /** Register, enter the emailed OTP code, then log in and return the JWT. */
     private String register(String email) throws Exception {
         String json = "{\"email\":\"" + email + "\",\"password\":\"password123\",\"name\":\"Tester\"}";
-        return send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(json), 201).get("token").asText();
+        JsonNode registered = send(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(json), 201);
+        assertTrue(registered.get("verificationRequired").asBoolean());
+        assertFalse(registered.has("token"));
+
+        String code = null;
+        for (SimpleMailMessage mail : sentMail) {
+            if (mail.getTo() != null && List.of(mail.getTo()).contains(email)) {
+                Matcher m = Pattern.compile("code is: (\\d{6})").matcher(mail.getText());
+                if (m.find()) code = m.group(1);
+            }
+        }
+        assertTrue(code != null, "verification email should contain a 6-digit OTP code");
+        send(post("/api/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"code\":\"" + code + "\"}"), 200);
+        return send(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"), 200).get("token").asText();
     }
 
     private static String bearer(String token) {

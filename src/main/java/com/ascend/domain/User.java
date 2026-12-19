@@ -21,6 +21,14 @@ public class User {
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
+    /**
+     * Null for accounts created before email verification existed (treated as verified,
+     * so existing users are never locked out); false for new accounts until they click
+     * the verification link, then true.
+     */
+    @Column(name = "email_verified")
+    private Boolean emailVerified;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 }

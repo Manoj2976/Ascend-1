@@ -17,7 +17,8 @@ Java 21, Spring Boot 3.3, Spring Security (JWT), Spring Data JPA, PostgreSQL, We
 
 1. Create a database: `createdb ascend` (or any Postgres you have).
 2. Set the variables from `.env.example` (STS: *Run Configurations → Environment*). At minimum `DATABASE_URL`,
-   `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`.
+   `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`. Secrets are read from the environment only —
+   `application.properties` intentionally contains no secret values.
 3. `mvn spring-boot:run`, or run `AscendApplication` from STS. Tables are created automatically on first start.
 4. Open `requests.http` in VS Code (REST Client extension) and try Register → Login → create a task.
 
@@ -60,6 +61,13 @@ Put them in `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`. `GET /api/push/config` the
    Telegram can only call a **public https** address, so the webhook cannot work on `localhost`. Test linking on your deployed Render backend, or locally through a tunnel such as ngrok (set `PUBLIC_URL` to the tunnel address).
 4. `POST /api/notifications/test` sends a test message to every channel.
 
+   Once linked, Telegram also sends a **class heads-up** before each timetable
+   Class/Lab entry (subject, time and place), 30 minutes ahead by default.
+   Change the lead time or turn it off in **Settings → Telegram reminders →
+   Class reminders** (`classRemindersEnabled` / `classReminderLeadMin` in
+   settings, 1-180 minutes). Times use the account time zone
+   (`Asia/Kolkata` by default); each class occurrence is announced once.
+
 ## Deploy on Render
 
 1. Push this folder to GitHub (its own repo, or a `backend/` folder).
@@ -87,7 +95,12 @@ JSON shapes match what the React app keeps in localStorage (empty string = none,
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/api/auth/register`, `/api/auth/login` | `{email, password, name?}` → `{token, email, name}` |
+| POST | `/api/auth/register` | `{email, password, name?}` → `201 {verificationRequired: true, email, message}` (no token; see Email verification) |
+| POST | `/api/auth/login` | Step 1 `{email, password}` → `{token, email, name, otpRequired: false}`; with `LOGIN_OTP_ENABLED=true` a correct password instead returns `{otpRequired: true, email, message}` with **no token** and emails a sign-in code. Unverified accounts get `403 {code: "EMAIL_NOT_VERIFIED", message, email}` |
+| POST | `/api/auth/login/verify-otp` | Step 2 `{email, code}` → `{token, email, name}` (JWT issued only now); wrong/expired/used codes get `400 {code: "INVALID_OR_EXPIRED_TOKEN", message}` |
+| POST | `/api/auth/login/resend-otp` | `{email, password}` (password re-checked, generic `401` on failure) → `200 {message}`; cooldown/hourly cap keep the previous code valid |
+| POST | `/api/auth/verify-email` | `{email, code}` (OTP; the emailed link's `{token}` also works) → `{message}`; wrong/expired/used codes get `400 {code: "INVALID_OR_EXPIRED_TOKEN", message}` |
+| POST | `/api/auth/resend-verification` | `{email}` → always `200 {message}` (generic, whether or not the account exists) |
 | GET / POST | `/api/tasks` | list / create `{title, date, time?, category?, repeat?, goalId?, notes?}` |
 | PUT / DELETE | `/api/tasks/{id}` | edit / delete |
 | POST | `/api/tasks/{id}/toggle` | tick or untick one day: `{date?}` (default today). Moves a linked monthly target by ±1 |
@@ -106,7 +119,62 @@ JSON shapes match what the React app keeps in localStorage (empty string = none,
 | POST / DELETE | `/api/telegram/link-code`, `/api/telegram/link` | link / unlink Telegram |
 | GET | `/api/health` | liveness check for the uptime pinger |
 
-Errors are `{ "error": "…" }` (validation errors add `"fields": { "title": "…" }`).
+Errors are `{ "error": "…" }` (validation errors add `"fields": { "title": "…" }`), except the
+email-verification errors above, which are `{ "code": "…", "message": "…" }`.
+
+## Email OTP: signup verification + two-step sign-in
+
+New accounts must verify their email before they can sign in. Registering emails a **6-digit OTP
+code** (plus an optional verification link `<APP_FRONTEND_URL>/verify-email?token=…` in the same
+email); the frontend asks for the code and POSTs `{email, code}` to `/api/auth/verify-email`, then
+sends the user to sign in. Codes expire after `EMAIL_VERIFICATION_EXPIRY_MINUTES` (default 10),
+allow `EMAIL_VERIFICATION_MAX_ATTEMPTS` wrong guesses (default 5) before they are invalidated, work
+once, and requesting a new code (`/api/auth/resend-verification`, 60s cooldown, max 5/hour by
+default) invalidates older ones. Only hashes are stored (SHA-256 of `email + ":" + code`, and of the
+link token); codes are never logged.
+
+Accounts created **before** this feature have no verification flag and are treated as verified, so
+nobody existing is locked out of signup verification.
+
+**Login OTP** (`LOGIN_OTP_ENABLED`, default `false`): when enabled, **every** sign-in is two steps.
+`POST /api/auth/login` checks the password first (wrong password = the same generic `401` as always,
+no code emailed); on success it emails a fresh 6-digit sign-in code and returns
+`{otpRequired: true, email, message}` with no JWT. Only `POST /api/auth/login/verify-otp` with the
+correct code returns `{token, email, name}`. Sign-in codes use the same protections as verification
+codes (hashed at rest with a purpose-separated hash, 10-minute expiry, 5 attempts, single-use, new
+code invalidates the old, 60s resend cooldown, max 5/hour) but no link is emailed, and a signup code
+can never be used as a sign-in code or vice versa. An unverified account still gets
+`403 EMAIL_NOT_VERIFIED` at step 1 and must verify its signup code first; its next sign-in then also
+needs a login code. Resending a sign-in code re-checks the password, so codes cannot be spammed to
+an account whose password the requester does not know.
+
+Safe rollout: keep `LOGIN_OTP_ENABLED=false` until the SMTP variables below are set on Render **and**
+a test code has actually been received, then flip it to `true` and redeploy. If it is enabled while
+SMTP is not fully configured, sign-in fails closed with `503 {code: "LOGIN_OTP_UNAVAILABLE"}` rather
+than silently dropping the second factor; the escape hatch is `LOGIN_OTP_ENABLED=false` + redeploy.
+Note existing JWTs (30-day expiry) keep working when the flag is flipped — the OTP applies at the
+next password sign-in, not to already signed-in sessions.
+
+Mail is sent from **iCloud Mail** (`manojkumarbattula@icloud.com`). Set these on Render (dashboard →
+Environment; existing services do not pick up new `render.yaml` values automatically):
+
+```
+SMTP_HOST=smtp.mail.me.com
+SMTP_PORT=587
+SMTP_AUTH=true
+SMTP_STARTTLS=true
+SMTP_USERNAME=manojkumarbattula@icloud.com
+MAIL_FROM=manojkumarbattula@icloud.com
+SMTP_PASSWORD=<Apple app-specific password>
+APP_FRONTEND_URL=https://your-app.vercel.app
+```
+
+`SMTP_PASSWORD` must be an **Apple app-specific password** (appleid.apple.com → Sign-In and
+Security → App-Specific Passwords; requires two-factor authentication on the Apple ID), not the
+Apple ID password. It lives only in Render's environment — never in code or git. Sender and
+credentials stay configurable through these variables if the address ever changes. If `SMTP_HOST`
+is unset, no mail is sent but registration still succeeds — the user can resend once SMTP is
+configured, so configure SMTP **before** opening registration.
 
 ## Moving your data from the browser to the database
 
@@ -158,6 +226,8 @@ web/       REST controllers and error handling
 ## Known limits
 
 - Tables are managed by `ddl-auto=update`. Move to Flyway migrations once the schema settles.
-- No login rate limiting. Keep `ALLOW_REGISTRATION=false` and use a strong password.
+- No password-guessing rate limiting on login step 1 (OTP codes themselves are attempt- and
+  rate-limited). Keep `ALLOW_REGISTRATION=false`, use a strong password, and enable
+  `LOGIN_OTP_ENABLED` once SMTP is proven.
 - Single-instance scheduler (no distributed lock).
 - A task whose reminder window crosses midnight (e.g. 23:50 + 30 min) stops at midnight.

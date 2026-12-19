@@ -12,7 +12,8 @@ public record AscendProperties(
         boolean allowRegistration,
         Vapid vapid,
         Telegram telegram,
-        Reminders reminders) {
+        Reminders reminders,
+        Mail mail) {
 
     public record Jwt(String secret, int expiryDays) {}
 
@@ -37,6 +38,34 @@ public record AscendProperties(
     }
 
     public record Reminders(long tickMs) {}
+
+    /**
+     * OTP mail (signup verification and, when enabled, the sign-in second
+     * step). Host/username/password mirror SMTP_HOST/SMTP_USERNAME/
+     * SMTP_PASSWORD (the actual SMTP connection is configured through
+     * spring.mail.*). {@code loginOtpEnabled} defaults to false for a safe
+     * rollout: turn LOGIN_OTP_ENABLED on only after SMTP is set and a test
+     * code has been received, otherwise every sign-in would wait on mail
+     * that cannot be sent.
+     */
+    public record Mail(String host, String username, String password, String from, String frontendUrl,
+                       long verificationExpiryMinutes, int verificationMaxAttempts,
+                       long resendCooldownSeconds, int resendMaxPerHour,
+                       boolean loginOtpEnabled) {
+        /** Enough to attempt sending at all (signup mail degrades gracefully). */
+        public boolean configured() {
+            return host != null && !host.isBlank();
+        }
+
+        /** Fully configured sender; required before login OTP may be enforced. */
+        public boolean fullyConfigured() {
+            return configured() && notBlank(username) && notBlank(password) && notBlank(from);
+        }
+
+        private static boolean notBlank(String s) {
+            return s != null && !s.isBlank();
+        }
+    }
 
     public List<String> corsOriginList() {
         if (corsOrigins == null) return List.of();

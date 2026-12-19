@@ -14,5 +14,7 @@ public record SettingsRequest(
         Boolean sound,
         Boolean notifications,
         @Min(10) @Max(100) Integer streakThreshold,
-        @Size(max = 64) String timezone) {
+        @Size(max = 64) String timezone,
+        Boolean classRemindersEnabled,
+        @Min(1) @Max(180) Integer classReminderLeadMin) {
 }

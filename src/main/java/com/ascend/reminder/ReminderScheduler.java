@@ -21,15 +21,21 @@ import java.time.LocalDate;
 public class ReminderScheduler {
     private final UserSettingsRepository settings;
     private final ReminderProcessor processor;
+    private final TimetableReminderProcessor timetableProcessor;
 
     @Scheduled(fixedDelayString = "${ascend.reminders.tick-ms:15000}", initialDelayString = "${ascend.reminders.tick-ms:15000}")
     public void tick() {
         Instant now = Instant.now();
-        for (UserSettings s : settings.findByNotificationsTrue()) {
+        for (UserSettings s : settings.findByNotificationsTrueOrClassRemindersEnabledTrue()) {
             try {
                 processor.processUser(s, now);
             } catch (Exception e) {
                 log.error("Reminder run failed for user {}", s.getUserId(), e);
+            }
+            try {
+                timetableProcessor.processUser(s, now);
+            } catch (Exception e) {
+                log.error("Class reminder run failed for user {}", s.getUserId(), e);
             }
         }
     }
@@ -37,5 +43,6 @@ public class ReminderScheduler {
     @Scheduled(cron = "0 30 3 * * *")
     public void cleanup() {
         processor.cleanup(LocalDate.now().minusDays(3));
+        timetableProcessor.cleanup(LocalDate.now().minusDays(3));
     }
 }

@@ -180,7 +180,8 @@ public class StateService {
                     s.name(),
                     s.theme() != null && s.theme().matches("light|dark|auto") ? s.theme() : null,
                     inRange(s.windowMin(), 5, 180), inRange(s.intervalMin(), 1, 60),
-                    s.sound(), s.notifications(), inRange(s.streakThreshold(), 10, 100), null);
+                    s.sound(), s.notifications(), inRange(s.streakThreshold(), 10, 100), null,
+                    s.classRemindersEnabled(), s.classReminderLeadMin() == null ? null : inRange(s.classReminderLeadMin(), 1, 180));
             settingsService.update(userId, req);
         }
 

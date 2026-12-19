@@ -29,3 +29,23 @@ services:
       - key: ALLOW_REGISTRATION
         value: "true"        # set to false after you create your account
 
+      - key: SMTP_HOST
+        value: smtp.mail.me.com   # iCloud Mail SMTP
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        value: manojkumarbattula@icloud.com
+      - key: SMTP_PASSWORD
+        sync: false          # Apple app-specific password; set in Render dashboard only, never commit it
+      - key: SMTP_AUTH
+        value: "true"
+      - key: SMTP_STARTTLS
+        value: "true"
+      - key: MAIL_FROM
+        value: manojkumarbattula@icloud.com
+      - key: APP_FRONTEND_URL
+        sync: false          # e.g. https://your-app.vercel.app (verification link base)
+      - key: LOGIN_OTP_ENABLED
+        value: "false"       # two-step sign-in (password, then emailed OTP). Flip to "true" in the
+                             # dashboard ONLY after SMTP_PASSWORD is set and a test code was received;
+                             # existing services do not pick up this file automatically.

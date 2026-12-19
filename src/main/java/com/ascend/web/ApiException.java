@@ -2,16 +2,38 @@ package com.ascend.web;
 
 import org.springframework.http.HttpStatus;
 
+/**
+ * API error. Plain errors render as {@code {"error": "..."}} (the original shape);
+ * errors with a {@code code} render as {@code {"code": "...", "message": "..."}}
+ * (plus {@code "email"} when set), which the frontend uses for the
+ * email-verification flow.
+ */
 public class ApiException extends RuntimeException {
     private final HttpStatus status;
+    private final String code;
+    private final String email;
 
     public ApiException(HttpStatus status, String message) {
+        this(status, message, null, null);
+    }
+
+    public ApiException(HttpStatus status, String message, String code, String email) {
         super(message);
         this.status = status;
+        this.code = code;
+        this.email = email;
     }
 
     public HttpStatus status() {
         return status;
+    }
+
+    public String code() {
+        return code;
+    }
+
+    public String email() {
+        return email;
     }
 
     public static ApiException badRequest(String msg) {

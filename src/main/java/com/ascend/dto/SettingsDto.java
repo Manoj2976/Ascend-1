@@ -9,5 +9,7 @@ public record SettingsDto(
         boolean notifications,
         int streakThreshold,
         String timezone,
-        boolean telegramLinked) {
+        boolean telegramLinked,
+        Boolean classRemindersEnabled,
+        Integer classReminderLeadMin) {
 }

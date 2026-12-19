@@ -30,6 +30,13 @@ public class UserSettings {
     private boolean sound = true;
     private boolean notifications = true;
 
+    /** Telegram heads-up before each timetable class (see TimetableReminderProcessor). */
+    @Column(name = "class_reminders_enabled", nullable = false)
+    private boolean classRemindersEnabled = true;
+
+    @Column(name = "class_reminder_lead_min", nullable = false)
+    private int classReminderLeadMin = 30;
+
     @Column(name = "streak_threshold", nullable = false)
     private int streakThreshold = 80;
 

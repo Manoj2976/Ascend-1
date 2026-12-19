@@ -40,6 +40,7 @@ public class ReminderProcessor {
 
     /** @return how many reminders were sent. */
     public int processUser(UserSettings s, Instant nowInstant) {
+        if (!s.isNotifications()) return 0; // scheduler also wakes for class-only users
         ZoneId zone = SettingsService.zoneOf(s);
         ZonedDateTime now = nowInstant.atZone(zone);
         LocalDate today = now.toLocalDate();

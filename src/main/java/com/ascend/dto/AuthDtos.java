@@ -18,4 +18,41 @@ public final class AuthDtos {
 
     public record AuthResponse(String token, String email, String name) {
     }
+
+    /**
+     * Login step 1 result. When login OTP is disabled this carries the JWT
+     * (otpRequired=false), exactly as before. When it is enabled and the
+     * password was correct, token/name are null and otpRequired=true: no JWT
+     * exists until POST /api/auth/login/verify-otp succeeds.
+     */
+    public record LoginResponse(String token, String email, String name,
+                                boolean otpRequired, String message) {
+    }
+
+    // No validation annotations: anything missing/wrong gets the same generic
+    // INVALID_OR_EXPIRED_TOKEN answer.
+    public record VerifyLoginOtpRequest(String email, String code) {
+    }
+
+    /** Resending a sign-in code re-checks the password first. */
+    public record ResendLoginOtpRequest(String email, String password) {
+    }
+
+    /** Register no longer logs you in: the account must verify its email first. */
+    public record RegisterResponse(boolean verificationRequired, String email, String message) {
+    }
+
+    // OTP is primary: {email, code}. The emailed link's {token} is also accepted.
+    // No validation annotations: anything missing/wrong gets the same generic
+    // INVALID_OR_EXPIRED_TOKEN answer.
+    public record VerifyEmailRequest(String email, String code, String token) {
+    }
+
+    // No @Email here either: resend always answers the same generic 200,
+    // whatever address is sent, so it cannot be used to probe accounts.
+    public record ResendVerificationRequest(String email) {
+    }
+
+    public record MessageResponse(String message) {
+    }
 }

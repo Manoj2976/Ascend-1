@@ -20,7 +20,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> api(ApiException e) {
-        return ResponseEntity.status(e.status()).body(Map.of("error", e.getMessage()));
+        if (e.code() == null) {
+            return ResponseEntity.status(e.status()).body(Map.of("error", e.getMessage()));
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", e.code());
+        body.put("message", e.getMessage());
+        if (e.email() != null) body.put("email", e.email());
+        return ResponseEntity.status(e.status()).body(body);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -43,6 +43,8 @@ public class SettingsService {
         if (r.intervalMin() != null) s.setIntervalMin(r.intervalMin());
         if (r.sound() != null) s.setSound(r.sound());
         if (r.notifications() != null) s.setNotifications(r.notifications());
+        if (r.classRemindersEnabled() != null) s.setClassRemindersEnabled(r.classRemindersEnabled());
+        if (r.classReminderLeadMin() != null) s.setClassReminderLeadMin(r.classReminderLeadMin());
         if (r.streakThreshold() != null) s.setStreakThreshold(r.streakThreshold());
         if (r.timezone() != null && !r.timezone().isBlank()) {
             try {
@@ -87,6 +89,7 @@ public class SettingsService {
     public static SettingsDto toDto(UserSettings s) {
         return new SettingsDto(s.getName(), s.getTheme(), s.getWindowMin(), s.getIntervalMin(), s.isSound(),
                 s.isNotifications(), s.getStreakThreshold(), s.getTimezone(),
-                s.getTelegramChatId() != null && !s.getTelegramChatId().isBlank());
+                s.getTelegramChatId() != null && !s.getTelegramChatId().isBlank(),
+                s.isClassRemindersEnabled(), s.getClassReminderLeadMin());
     }
 }

@@ -4,22 +4,56 @@
 ### Health
 GET {{host}}/api/health
 
-### Register (first run only)
+### Register (first run only; returns verificationRequired, then enter the emailed OTP code)
 # @name register
 POST {{host}}/api/auth/register
 Content-Type: application/json
 
 { "email": "you@example.com", "password": "a-long-password", "name": "Manoj" }
 
-### Login
+### Verify email (6-digit OTP code from the email; register returns no JWT)
+POST {{host}}/api/auth/verify-email
+Content-Type: application/json
+
+{ "email": "you@example.com", "code": "123456" }
+
+### Verify email via the link in the same email (alternative)
+POST {{host}}/api/auth/verify-email
+Content-Type: application/json
+
+{ "token": "PASTE_TOKEN_FROM_EMAIL_LINK" }
+
+### Resend verification email (always the same generic 200)
+POST {{host}}/api/auth/resend-verification
+Content-Type: application/json
+
+{ "email": "you@example.com" }
+
+### Login step 1 (email + password)
+# With LOGIN_OTP_ENABLED=false this returns the JWT directly. With it true, a
+# correct password returns {otpRequired: true} with no token and emails a
+# 6-digit sign-in code; complete step 2 below to get the JWT.
 # @name login
 POST {{host}}/api/auth/login
 Content-Type: application/json
 
 { "email": "you@example.com", "password": "a-long-password" }
 
+### Login step 2 (only when otpRequired; JWT is issued only after the code validates)
+# @name loginOtp
+POST {{host}}/api/auth/login/verify-otp
+Content-Type: application/json
+
+{ "email": "you@example.com", "code": "123456" }
+
+### Resend sign-in code (password is re-checked)
+POST {{host}}/api/auth/login/resend-otp
+Content-Type: application/json
+
+{ "email": "you@example.com", "password": "a-long-password" }
+
 ###
-@token = {{login.response.body.token}}
+@token = {{loginOtp.response.body.token}}
 
 ### Create the 9 PM Bath reminder (repeats every day)
 POST {{host}}/api/tasks
