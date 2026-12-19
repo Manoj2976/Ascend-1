@@ -16,7 +16,10 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
     Optional<Task> findByIdAndUserId(UUID id, UUID userId);
 
-    void deleteByUserId(UUID userId);
+    /** Native bulk delete: no managed-entity/collection flush ordering involved. */
+    @Modifying
+    @Query(value = "delete from tasks where user_id = :userId", nativeQuery = true)
+    int deleteByUserId(@Param("userId") UUID userId);
 
     /**
      * Element-collection rows first: the production FK from task_done_dates

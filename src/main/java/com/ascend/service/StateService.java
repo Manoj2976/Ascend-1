@@ -8,6 +8,8 @@ import com.ascend.web.ApiException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +53,9 @@ public class StateService {
     private final UserDataRepository userData;
     private final ObjectMapper json;
     private final ReminderCacheInvalidator reminderCache;
+
+    @PersistenceContext
+    private EntityManager em;
 
     @Transactional(readOnly = true)
     public StateDto export(UUID userId) {
@@ -104,7 +109,15 @@ public class StateService {
         journal.deleteByUserId(userId);
         apps.deleteByUserId(userId);
         focus.deleteByUserId(userId);
-        tasks.flush();
+        // Bulk/native deletes bypass the persistence context, and findByUserId
+        // above loaded managed tasks/goals whose element-collection snapshots
+        // still hold done-dates/logs. Flush + clear so no stale managed entity
+        // can re-insert collection rows or reorder deletes at commit, then
+        // re-take the account row lock on a fresh managed copy.
+        em.flush();
+        em.clear();
+        data = userData.findByUserIdForUpdate(userId)
+                .orElseThrow(() -> ApiException.conflict("Your data changed on another device. Reload to get the latest version."));
 
         // Goals first, so tasks and monthly targets can be re-pointed at their new ids.
         Map<String, UUID> goalIds = new HashMap<>();

@@ -15,7 +15,10 @@ public interface GoalRepository extends JpaRepository<Goal, UUID> {
 
     Optional<Goal> findByIdAndUserId(UUID id, UUID userId);
 
-    void deleteByUserId(UUID userId);
+    /** Native bulk delete: no managed-entity/collection flush ordering involved. */
+    @Modifying
+    @Query(value = "delete from goals where user_id = :userId", nativeQuery = true)
+    int deleteByUserId(@Param("userId") UUID userId);
 
     /** Same child-first rule as task_done_dates: goal_logs FK has no cascade in production. */
     @Modifying

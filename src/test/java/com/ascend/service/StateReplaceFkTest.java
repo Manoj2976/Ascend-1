@@ -80,5 +80,15 @@ class StateReplaceFkTest {
         assertEquals(goalId, again.goals().get(0).id());
         assertEquals(2, again.goals().get(0).logs().get("2026-12-19"));
         assertEquals(List.of("2026-12-19"), again.holidays());
+
+        // Third sync removes the task/goal entirely: parent rows with
+        // done-dates/logs must still delete cleanly under the production FKs.
+        StateDto emptied = state.replace(userId, new StateDto(
+                List.of(), List.of(), Map.of(), List.of(), Map.of(), null, null,
+                List.of("2026-12-19"), null, again.revision()));
+        assertEquals(0, emptied.tasks().size());
+        assertEquals(0, emptied.goals().size());
+        assertEquals(0, jdbc.queryForObject("select count(*) from task_done_dates", Integer.class));
+        assertEquals(0, jdbc.queryForObject("select count(*) from goal_logs", Integer.class));
     }
 }

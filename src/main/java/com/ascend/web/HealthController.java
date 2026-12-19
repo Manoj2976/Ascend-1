@@ -11,6 +11,11 @@ import java.util.Map;
 public class HealthController {
     @GetMapping("/api/health")
     public Map<String, Object> health() {
-        return Map.of("status", "ok", "time", Instant.now().toString());
+        // Render injects RENDER_GIT_COMMIT; exposing the short SHA proves
+        // which build is actually live (health alone cannot).
+        String commit = System.getenv("RENDER_GIT_COMMIT");
+        return Map.of("status", "ok", "time", Instant.now().toString(),
+                "commit", commit == null || commit.isBlank() ? "dev"
+                        : commit.substring(0, Math.min(7, commit.length())));
     }
 }
