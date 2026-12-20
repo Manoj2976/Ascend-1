@@ -48,7 +48,9 @@ public record AscendProperties(
     public record RateLimit(int registerAccountPerHour, int registerIpPerHour,
                             int loginAccountPerHour, int loginIpPerHour,
                             int otpVerifyAccountPerHour, int otpVerifyIpPerHour,
-                            int resendAccountPerHour, int resendIpPerHour) {}
+                            int resendAccountPerHour, int resendIpPerHour,
+                            int passwordResetRequestAccountPerHour, int passwordResetRequestIpPerHour,
+                            int passwordResetAccountPerHour, int passwordResetIpPerHour) {}
 
     /**
      * OTP mail (signup verification and, when enabled, the sign-in second

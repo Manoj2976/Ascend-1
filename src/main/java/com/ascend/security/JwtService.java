@@ -39,20 +39,29 @@ public class JwtService {
         this.ttl = Duration.ofHours(Math.max(1, props.jwt().expiryHours()));
     }
 
-    public String issue(UUID userId) {
+    /** Verified token identity: account plus its session generation. */
+    public record Verified(UUID userId, int tokenVersion) {}
+
+    public String issue(UUID userId, int tokenVersion) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(userId.toString())
+                .claim("tv", tokenVersion)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(ttl)))
                 .signWith(key)
                 .compact();
     }
 
-    public Optional<UUID> verify(String token) {
+    public Optional<Verified> verify(String token) {
         try {
-            String sub = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject();
-            return Optional.of(UUID.fromString(sub));
+            var claims = Jwts.parser().verifyWith(key).build()
+                    .parseSignedClaims(token).getPayload();
+            // Tokens issued before password reset existed have no tv claim;
+            // they are generation 0 and die at the first reset.
+            Object tv = claims.get("tv");
+            int version = tv instanceof Number n ? n.intValue() : 0;
+            return Optional.of(new Verified(UUID.fromString(claims.getSubject()), version));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }

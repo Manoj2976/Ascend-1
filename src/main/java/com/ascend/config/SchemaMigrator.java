@@ -57,6 +57,14 @@ public class SchemaMigrator {
         // users: email_verified is nullable by design (NULL = legacy account, treated as verified)
         jdbc.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN");
 
+        // users: token_version (password reset increments it to invalidate
+        // existing JWTs). NOT NULL needs a default for existing rows.
+        jdbc.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+                + "token_version INTEGER NOT NULL DEFAULT 0");
+        jdbc.update("UPDATE users SET token_version = 0 WHERE token_version IS NULL");
+        jdbc.execute("ALTER TABLE users ALTER COLUMN token_version SET DEFAULT 0");
+        jdbc.execute("ALTER TABLE users ALTER COLUMN token_version SET NOT NULL");
+
         // email_verification_tokens: new table in the upgrade; Hibernate creates it,
         // but keep an idempotent definition so a partial DDL failure cannot strand OTP.
         jdbc.execute("CREATE TABLE IF NOT EXISTS email_verification_tokens ("

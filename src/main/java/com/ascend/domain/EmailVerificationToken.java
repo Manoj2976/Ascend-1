@@ -22,7 +22,7 @@ import java.util.UUID;
 })
 @Getter @Setter @NoArgsConstructor
 public class EmailVerificationToken {
-    public enum Purpose { EMAIL_VERIFICATION, LOGIN }
+    public enum Purpose { EMAIL_VERIFICATION, LOGIN, PASSWORD_RESET }
 
     @Id
     private UUID id = UUID.randomUUID();

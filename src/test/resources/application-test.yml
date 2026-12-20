@@ -18,6 +18,10 @@ ascend:
     otp-verify-ip-per-hour: 10000
     resend-account-per-hour: 10000
     resend-ip-per-hour: 10000
+    password-reset-request-account-per-hour: 10000
+    password-reset-request-ip-per-hour: 10000
+    password-reset-account-per-hour: 10000
+    password-reset-ip-per-hour: 10000
   jwt:
     secret: "test-secret-test-secret-test-secret-1234"
   reminders:

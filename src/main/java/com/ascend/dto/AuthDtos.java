@@ -53,6 +53,21 @@ public final class AuthDtos {
     public record ResendVerificationRequest(String email) {
     }
 
+    // No @Email: forgot-password always answers the same generic 200,
+    // whatever address is sent, so it cannot be used to probe accounts.
+    public record ForgotPasswordRequest(String email) {
+    }
+
+    /**
+     * Redeem a reset challenge: {email, code, newPassword} is primary; the
+     * emailed link's {token, newPassword} also works. The new password gets
+     * exactly the registration validation (8-100 chars); it is checked
+     * before the code is redeemed, so a weak password never burns a code.
+     */
+    public record ResetPasswordRequest(String email, String code, String token,
+                                       @NotBlank @Size(min = 8, max = 100) String newPassword) {
+    }
+
     public record MessageResponse(String message) {
     }
 }

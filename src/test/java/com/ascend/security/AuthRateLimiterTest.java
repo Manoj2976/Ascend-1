@@ -28,7 +28,7 @@ class AuthRateLimiterTest {
 
     // login: 3/account, 5/IP; everything else generous
     private AuthRateLimiter limiter(MutableClock clock) {
-        var limits = new AscendProperties.RateLimit(100, 100, 3, 5, 100, 100, 100, 100);
+        var limits = new AscendProperties.RateLimit(100, 100, 3, 5, 100, 100, 100, 100, 100, 100, 100, 100);
         return new AuthRateLimiter(limits, clock, 10_000);
     }
 
@@ -101,7 +101,7 @@ class AuthRateLimiterTest {
     @Test
     void memoryIsBounded() {
         var clock = new MutableClock();
-        var limits = new AscendProperties.RateLimit(100, 100, 100, 100, 100, 100, 100, 100);
+        var limits = new AscendProperties.RateLimit(100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100);
         var limiter = new AuthRateLimiter(limits, clock, 16);
         for (int i = 0; i < 200; i++) {
             limiter.check(Bucket.LOGIN, "10.0.0." + i, "user" + i + "@example.com");

@@ -67,6 +67,11 @@ public class EmailVerificationService {
     public static final String RESEND_MESSAGE = "If an unverified account exists for that email, a verification email has been sent.";
     public static final String LOGIN_OTP_MESSAGE = "We sent a 6-digit sign-in code to your email. Enter it to finish signing in.";
     public static final String LOGIN_RESEND_MESSAGE = "If the password was correct, a new sign-in code has been sent to your email.";
+    public static final String RESET_INVALID_MESSAGE = "This reset code or link is invalid or has expired. Request a new one.";
+    public static final String RESET_REQUEST_MESSAGE =
+            "If an account exists for that email, a password reset code has been sent. It expires in 30 minutes.";
+    /** Reset challenges live a little longer than sign-in codes: 30 minutes. */
+    public static final long RESET_EXPIRY_MINUTES = 30;
 
     private final UserRepository users;
     private final EmailVerificationTokenRepository tokens;
@@ -201,6 +206,64 @@ public class EmailVerificationService {
         return user;
     }
 
+    // ─────────────────────────── password reset ────────────────────────────
+
+    /**
+     * Start a password reset. Silent about whether the account exists (the
+     * caller always returns the same generic message); only verified (or
+     * legacy) accounts are emailed, subject to the same cooldown + hourly
+     * cap as other challenges. The email carries a 6-digit code plus a
+     * reset link; either redeems the same single-use challenge.
+     */
+    @Transactional
+    public void requestPasswordReset(String email) {
+        User user = findUser(email);
+        if (user == null || Boolean.FALSE.equals(user.getEmailVerified())) return;
+        if (!canIssue(user, Purpose.PASSWORD_RESET)) return;
+        issue(user, Purpose.PASSWORD_RESET, true, RESET_EXPIRY_MINUTES);
+    }
+
+    /**
+     * Redeem a reset code ({@code email} + {@code code}). Returns the
+     * account so the caller can set the new password; every failure is the
+     * same generic error and wrong guesses count toward the attempt cap.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public User redeemPasswordResetCode(String email, String code) {
+        User user = findUser(email);
+        if (user == null || Boolean.FALSE.equals(user.getEmailVerified())) {
+            throw invalid(Purpose.PASSWORD_RESET);
+        }
+        redeem(user, Purpose.PASSWORD_RESET, code);
+        return user;
+    }
+
+    /** Redeem the emailed reset link token. Every failure looks identical. */
+    @Transactional(noRollbackFor = ApiException.class)
+    public User redeemPasswordResetToken(String rawToken) {
+        Instant now = Instant.now();
+        EmailVerificationToken token = (rawToken == null || rawToken.isBlank())
+                ? null
+                : tokens.findByTokenHash(hash(rawToken.trim())).orElse(null);
+        if (token == null || token.getUsedAt() != null || !token.getExpiresAt().isAfter(now)
+                || token.getPurpose() != Purpose.PASSWORD_RESET
+                || Boolean.FALSE.equals(token.getUser().getEmailVerified())) {
+            throw invalid(Purpose.PASSWORD_RESET);
+        }
+        token.setUsedAt(now);
+        tokens.save(token);
+        return token.getUser();
+    }
+
+    /**
+     * After a successful reset every other outstanding challenge (sign-in
+     * codes, further reset codes) is dead too.
+     */
+    @Transactional
+    public void invalidateAllChallenges(User user) {
+        tokens.invalidateUnusedForUser(user, Instant.now());
+    }
+
     // ───────────────────────────── internals ───────────────────────────────
 
     private User findUser(String email) {
@@ -210,6 +273,10 @@ public class EmailVerificationService {
     }
 
     private void issue(User user, Purpose purpose, boolean includeLink) {
+        issue(user, purpose, includeLink, expiryMinutes());
+    }
+
+    private void issue(User user, Purpose purpose, boolean includeLink, long expiryMins) {
         Instant now = Instant.now();
         tokens.invalidateUnusedForUserAndPurpose(user, purpose, now);
 
@@ -219,7 +286,7 @@ public class EmailVerificationService {
         String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         tokens.save(new EmailVerificationToken(
                 user, hash(rawToken), codeHash(codeHashInput(user.getEmail(), purpose, code)),
-                now.plus(Duration.ofMinutes(expiryMinutes())), purpose));
+                now.plus(Duration.ofMinutes(expiryMins)), purpose));
 
         String email = user.getEmail();
         // The raw link token is only ever emailed for signup verification;
@@ -245,7 +312,7 @@ public class EmailVerificationService {
      */
     private void redeem(User user, Purpose purpose, String code) {
         Instant now = Instant.now();
-        if (code == null || code.isBlank()) throw invalid();
+        if (code == null || code.isBlank()) throw invalid(purpose);
         EmailVerificationToken challenge = latestUnused(user, purpose);
         if (challenge == null || !challenge.getExpiresAt().isAfter(now)
                 || challenge.getAttempts() >= maxAttempts()) {
@@ -253,7 +320,7 @@ public class EmailVerificationService {
                 challenge.setUsedAt(now);
                 tokens.save(challenge);
             }
-            throw invalid();
+            throw invalid(purpose);
         }
         boolean matches = codeHashMatches(challenge.getCodeHash(),
                 codeHashInput(user.getEmail(), purpose, code.trim()));
@@ -261,7 +328,7 @@ public class EmailVerificationService {
             challenge.setAttempts(challenge.getAttempts() + 1);
             if (challenge.getAttempts() >= maxAttempts()) challenge.setUsedAt(now);
             tokens.save(challenge);
-            throw invalid();
+            throw invalid(purpose);
         }
         challenge.setUsedAt(now);
         tokens.save(challenge);
@@ -269,7 +336,14 @@ public class EmailVerificationService {
     }
 
     private static String codeHashInput(String email, Purpose purpose, String code) {
-        return purpose == Purpose.LOGIN ? "login:" + email + ":" + code : email + ":" + code;
+        // Purpose-separated so a code from one flow can never be replayed in
+        // another. EMAIL_VERIFICATION keeps its original input so codes
+        // issued before this change stay valid.
+        return switch (purpose) {
+            case LOGIN -> "login:" + email + ":" + code;
+            case PASSWORD_RESET -> "reset:" + email + ":" + code;
+            case EMAIL_VERIFICATION -> email + ":" + code;
+        };
     }
 
     private EmailVerificationToken latestUnused(User user, Purpose purpose) {
@@ -307,7 +381,12 @@ public class EmailVerificationService {
     }
 
     private static ApiException invalid() {
-        return new ApiException(HttpStatus.BAD_REQUEST, INVALID_MESSAGE, "INVALID_OR_EXPIRED_TOKEN", null);
+        return invalid(Purpose.EMAIL_VERIFICATION);
+    }
+
+    private static ApiException invalid(Purpose purpose) {
+        String message = purpose == Purpose.PASSWORD_RESET ? RESET_INVALID_MESSAGE : INVALID_MESSAGE;
+        return new ApiException(HttpStatus.BAD_REQUEST, message, "INVALID_OR_EXPIRED_TOKEN", null);
     }
 
     private long expiryMinutes() {
@@ -330,11 +409,26 @@ public class EmailVerificationService {
                     + "was not sent. The user can request a new code once mail is set up.", purpose, maskEmail(email));
             return;
         }
-        long expiry = expiryMinutes();
+        long expiry = purpose == Purpose.PASSWORD_RESET ? RESET_EXPIRY_MINUTES : expiryMinutes();
         String expiryText = expiry + (expiry == 1 ? " minute" : " minutes");
         String subject;
         String text;
-        if (purpose == Purpose.LOGIN) {
+        if (purpose == Purpose.PASSWORD_RESET) {
+            String frontend = mail.frontendUrl() == null || mail.frontendUrl().isBlank()
+                    ? "http://localhost:5173" : mail.frontendUrl().trim();
+            while (frontend.endsWith("/")) frontend = frontend.substring(0, frontend.length() - 1);
+            String link = frontend + "/reset-password?token="
+                    + URLEncoder.encode(rawToken, StandardCharsets.UTF_8)
+                    + "&email=" + URLEncoder.encode(email, StandardCharsets.UTF_8);
+            subject = "Reset your Ascend password";
+            text = "Someone asked to reset the password for your Ascend account.\n\n"
+                    + "Your password reset code is: " + code + "\n\n"
+                    + "Enter it in the app with your new password. The code expires in "
+                    + expiryText + " and can be used once.\n\n"
+                    + "Or open this link instead:\n" + link + "\n\n"
+                    + "If this was not you, ignore this email — your password stays unchanged. "
+                    + "Never share this code with anyone.\n";
+        } else if (purpose == Purpose.LOGIN) {
             subject = "Your Ascend sign-in code";
             text = "Someone is signing in to Ascend with your email and password.\n\n"
                     + "Your sign-in code is: " + code + "\n\n"

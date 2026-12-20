@@ -124,7 +124,7 @@ public class AuthService {
 
     private AuthResponse issueToken(User u) {
         String name = settingsRepo.findById(u.getId()).map(UserSettings::getName).orElse("");
-        return new AuthResponse(jwt.issue(u.getId()), u.getEmail(), name);
+        return new AuthResponse(jwt.issue(u.getId(), u.getTokenVersion()), u.getEmail(), name);
     }
 
     /** OTP code ({email, code}) is primary; the emailed link ({token}) also works. */
@@ -140,6 +140,36 @@ public class AuthService {
     public MessageResponse resendVerification(String email) {
         verification.resend(email);
         return new MessageResponse(EmailVerificationService.RESEND_MESSAGE);
+    }
+
+    /**
+     * Forgot password: always the same generic answer, whether or not the
+     * account exists, so this cannot be used to probe registered emails.
+     */
+    public MessageResponse forgotPassword(String email) {
+        verification.requestPasswordReset(email);
+        return new MessageResponse(EmailVerificationService.RESET_REQUEST_MESSAGE);
+    }
+
+    /**
+     * Redeem a reset code/link and set the new password (BCrypt, same
+     * 8-100 validation as registration, enforced by the DTO before this
+     * runs so a weak password never burns the code). Bumping tokenVersion
+     * invalidates every existing session; all outstanding OTP/reset
+     * challenges are killed. No JWT is issued here — the user signs in
+     * with the new password (+ login OTP when enabled) as usual.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public MessageResponse resetPassword(String email, String code, String token, String newPassword) {
+        User u = (code != null && !code.isBlank())
+                ? verification.redeemPasswordResetCode(email, code)
+                : verification.redeemPasswordResetToken(token);
+        u.setPasswordHash(encoder.encode(newPassword));
+        u.setTokenVersion(u.getTokenVersion() + 1);
+        users.save(u);
+        verification.invalidateAllChallenges(u);
+        return new MessageResponse(
+                "Your password has been reset. Sign in with your new password.");
     }
 
     private static String normalize(String email) {

@@ -45,6 +45,10 @@ ascend:
     otp-verify-ip-per-hour: ${RATE_LIMIT_OTP_VERIFY_IP_PER_HOUR:100}
     resend-account-per-hour: ${RATE_LIMIT_RESEND_ACCOUNT_PER_HOUR:10}
     resend-ip-per-hour: ${RATE_LIMIT_RESEND_IP_PER_HOUR:30}
+    password-reset-request-account-per-hour: ${RATE_LIMIT_PASSWORD_RESET_REQUEST_ACCOUNT_PER_HOUR:5}
+    password-reset-request-ip-per-hour: ${RATE_LIMIT_PASSWORD_RESET_REQUEST_IP_PER_HOUR:20}
+    password-reset-account-per-hour: ${RATE_LIMIT_PASSWORD_RESET_ACCOUNT_PER_HOUR:10}
+    password-reset-ip-per-hour: ${RATE_LIMIT_PASSWORD_RESET_IP_PER_HOUR:50}
   vapid:
     public-key: ${VAPID_PUBLIC_KEY:}
     private-key: ${VAPID_PRIVATE_KEY:}

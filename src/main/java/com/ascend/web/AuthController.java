@@ -10,6 +10,8 @@ import com.ascend.dto.AuthDtos.RegisterRequest;
 import com.ascend.dto.AuthDtos.RegisterResponse;
 import com.ascend.dto.AuthDtos.ResendVerificationRequest;
 import com.ascend.dto.AuthDtos.VerifyEmailRequest;
+import com.ascend.dto.AuthDtos.ForgotPasswordRequest;
+import com.ascend.dto.AuthDtos.ResetPasswordRequest;
 import com.ascend.security.AuthRateLimiter;
 import com.ascend.security.AuthRateLimiter.Bucket;
 import com.ascend.service.AuthService;
@@ -81,6 +83,25 @@ public class AuthController {
                 r == null ? null : r.code(),
                 r == null ? null : r.token());
         rateLimiter.recordSuccess(Bucket.OTP_VERIFY, email);
+        return res;
+    }
+
+    /** Forgot password: generic 200 always (no account enumeration). */
+    @PostMapping("/forgot-password")
+    public MessageResponse forgotPassword(@RequestBody(required = false) ForgotPasswordRequest r,
+                                          HttpServletRequest req) {
+        String email = r == null ? null : r.email();
+        rateLimiter.check(Bucket.PASSWORD_RESET_REQUEST, req.getRemoteAddr(), email);
+        return auth.forgotPassword(email);
+    }
+
+    /** Redeem reset code/link + new password; existing sessions are invalidated. */
+    @PostMapping("/reset-password")
+    public MessageResponse resetPassword(@Valid @RequestBody ResetPasswordRequest r,
+                                         HttpServletRequest req) {
+        rateLimiter.check(Bucket.PASSWORD_RESET, req.getRemoteAddr(), r.email());
+        MessageResponse res = auth.resetPassword(r.email(), r.code(), r.token(), r.newPassword());
+        rateLimiter.recordSuccess(Bucket.PASSWORD_RESET, r.email());
         return res;
     }
 

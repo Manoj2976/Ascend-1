@@ -54,6 +54,10 @@ class SchemaMigratorTest {
         jdbc.update("INSERT INTO user_data (user_id, revision) VALUES (?, 0)", userId);
         assertNull(jdbc.queryForObject("SELECT holidays_json FROM user_data WHERE user_id = ?", String.class, userId));
 
+        // token_version added with default 0 for existing rows.
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT token_version FROM users WHERE id = ?", Integer.class, userId));
+
         // Legacy account: email_verified stays NULL (treated as verified).
         assertNull(jdbc.queryForObject("SELECT email_verified FROM users WHERE id = ?", Boolean.class, userId));
 

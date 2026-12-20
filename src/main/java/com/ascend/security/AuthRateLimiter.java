@@ -31,6 +31,8 @@ import java.util.Map;
  *   <li>login: 20/hour per account, 100/hour per IP</li>
  *   <li>OTP verify (login OTP + email verification): 20/hour per account, 100/hour per IP</li>
  *   <li>resends (login OTP + verification): 10/hour per account, 30/hour per IP</li>
+ *   <li>password reset requests: 5/hour per account, 20/hour per IP;
+ *       reset redemption: 10/hour per account, 50/hour per IP</li>
  * </ul>
  *
  * <p>Exceeding a limit blocks that key with escalating backoff: 1 minute,
@@ -45,7 +47,7 @@ import java.util.Map;
 @Component
 public class AuthRateLimiter {
 
-    public enum Bucket { REGISTER, LOGIN, OTP_VERIFY, RESEND }
+    public enum Bucket { REGISTER, LOGIN, OTP_VERIFY, RESEND, PASSWORD_RESET_REQUEST, PASSWORD_RESET }
 
     static final Duration WINDOW = Duration.ofHours(1);
     static final Duration BASE_BLOCK = Duration.ofMinutes(1);
@@ -191,6 +193,8 @@ public class AuthRateLimiter {
             case LOGIN -> positive(l == null ? 0 : l.loginAccountPerHour(), 20);
             case OTP_VERIFY -> positive(l == null ? 0 : l.otpVerifyAccountPerHour(), 20);
             case RESEND -> positive(l == null ? 0 : l.resendAccountPerHour(), 10);
+            case PASSWORD_RESET_REQUEST -> positive(l == null ? 0 : l.passwordResetRequestAccountPerHour(), 5);
+            case PASSWORD_RESET -> positive(l == null ? 0 : l.passwordResetAccountPerHour(), 10);
         };
     }
 
@@ -201,6 +205,8 @@ public class AuthRateLimiter {
             case LOGIN -> positive(l == null ? 0 : l.loginIpPerHour(), 100);
             case OTP_VERIFY -> positive(l == null ? 0 : l.otpVerifyIpPerHour(), 100);
             case RESEND -> positive(l == null ? 0 : l.resendIpPerHour(), 30);
+            case PASSWORD_RESET_REQUEST -> positive(l == null ? 0 : l.passwordResetRequestIpPerHour(), 20);
+            case PASSWORD_RESET -> positive(l == null ? 0 : l.passwordResetIpPerHour(), 50);
         };
     }
 
