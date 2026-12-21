@@ -21,6 +21,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.HstsHeaderWriter;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 
 import java.util.List;
 
@@ -41,7 +43,9 @@ public class SecurityConfig {
                         .frameOptions(f -> f.deny())
                         .contentTypeOptions(Customizer.withDefaults())
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
-                        .httpStrictTransportSecurity(s -> s.includeSubDomains(true).maxAgeInSeconds(31536000))
+                        // Always-on HSTS: behind Render's proxy the app sees plain
+                        // HTTP, so Spring's secure-only default would never send it.
+                        .addHeaderWriter(new HstsHeaderWriter(AnyRequestMatcher.INSTANCE, 31536000, true, false))
                         .cacheControl(Customizer.withDefaults())
                         .permissionsPolicy(p -> p.policy(
                                 "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()")))
