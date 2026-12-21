@@ -189,7 +189,7 @@ public class StateService {
             a.setRole(clip(d.role(), 120, ""));
             a.setStatus(ApplicationService.STATUSES.contains(d.status()) ? d.status() : "Wishlist");
             a.setDate(date(d.date()));
-            a.setLink(clip(d.link(), 1000, ""));
+            a.setLink(com.ascend.security.SafeUrls.httpLink(d.link()));
             a.setNotes(clip(d.notes(), 2000, ""));
             apps.save(a);
         }

@@ -51,7 +51,14 @@ public class NotificationController {
     @PostMapping("/push/subscribe")
     @Transactional
     public Map<String, Object> subscribe(@AuthenticationPrincipal UUID userId, @Valid @RequestBody Subscribe r) {
+        if (!com.ascend.security.SafeUrls.isPushEndpoint(r.endpoint())) {
+            throw ApiException.badRequest("Unsupported push endpoint");
+        }
         PushSubscription sub = subscriptions.findByEndpoint(r.endpoint()).orElseGet(PushSubscription::new);
+        if (sub.getUserId() != null && !sub.getUserId().equals(userId)) {
+            // An endpoint belongs to one account; never silently reassign it.
+            throw ApiException.conflict("This device is already subscribed to another account");
+        }
         sub.setUserId(userId);
         sub.setEndpoint(r.endpoint());
         sub.setP256dh(r.keys().p256dh());

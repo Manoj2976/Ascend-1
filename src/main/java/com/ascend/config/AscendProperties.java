@@ -91,6 +91,12 @@ public record AscendProperties(
 
     public List<String> corsOriginList() {
         if (corsOrigins == null) return List.of();
-        return Arrays.stream(corsOrigins.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+        // Only exact https origins (or http on localhost for dev). A stray
+        // "*" or http origin in the env must never widen CORS silently.
+        return Arrays.stream(corsOrigins.split(",")).map(String::trim)
+                .filter(s -> s.startsWith("https://")
+                        || s.startsWith("http://localhost") || s.startsWith("http://127.0.0.1"))
+                .filter(s -> !s.contains("*"))
+                .toList();
     }
 }

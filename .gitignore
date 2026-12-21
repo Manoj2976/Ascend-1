@@ -7,3 +7,7 @@ target/
 .project
 .settings/
 .sts4-cache/
+.env.*
+!.env.example
+*.pem
+*.key

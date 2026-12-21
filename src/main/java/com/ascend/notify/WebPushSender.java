@@ -52,6 +52,7 @@ public class WebPushSender {
 
     public Outcome send(PushSubscription sub, String jsonPayload) {
         if (service == null) return Outcome.FAILED;
+        if (!com.ascend.security.SafeUrls.isPushEndpoint(sub.getEndpoint())) return Outcome.FAILED;
         try {
             Notification n = new Notification(sub.getEndpoint(), sub.getP256dh(), sub.getAuth(),
                     jsonPayload.getBytes(StandardCharsets.UTF_8));

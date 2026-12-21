@@ -53,7 +53,7 @@ public class ApplicationService {
         a.setRole(r.role() == null ? "" : r.role().trim());
         a.setStatus(status);
         a.setDate(r.date() != null ? r.date() : settings.today(userId));
-        a.setLink(r.link() == null ? "" : r.link().trim());
+        a.setLink(com.ascend.security.SafeUrls.httpLink(r.link())); // http(s) only: no javascript:/data: links
         a.setNotes(r.notes() == null ? "" : r.notes());
     }
 

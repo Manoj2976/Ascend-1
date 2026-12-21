@@ -36,7 +36,7 @@ public class JwtService {
         } else {
             this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         }
-        this.ttl = Duration.ofHours(Math.max(1, props.jwt().expiryHours()));
+        this.ttl = Duration.ofHours(Math.min(48, Math.max(1, props.jwt().expiryHours())));
     }
 
     /** Verified token identity: account plus its session generation. */

@@ -13,7 +13,7 @@ public final class AuthDtos {
             @Size(max = 80) String name) {
     }
 
-    public record LoginRequest(@NotBlank String email, @NotBlank String password) {
+    public record LoginRequest(@NotBlank @Size(max = 254) String email, @NotBlank @Size(max = 100) String password) {
     }
 
     public record AuthResponse(String token, String email, String name) {
@@ -31,11 +31,11 @@ public final class AuthDtos {
 
     // No validation annotations: anything missing/wrong gets the same generic
     // INVALID_OR_EXPIRED_TOKEN answer.
-    public record VerifyLoginOtpRequest(String email, String code) {
+    public record VerifyLoginOtpRequest(@Size(max = 254) String email, @Size(max = 32) String code) {
     }
 
     /** Resending a sign-in code re-checks the password first. */
-    public record ResendLoginOtpRequest(String email, String password) {
+    public record ResendLoginOtpRequest(@Size(max = 254) String email, @Size(max = 100) String password) {
     }
 
     /** Register no longer logs you in: the account must verify its email first. */
@@ -45,17 +45,17 @@ public final class AuthDtos {
     // OTP is primary: {email, code}. The emailed link's {token} is also accepted.
     // No validation annotations: anything missing/wrong gets the same generic
     // INVALID_OR_EXPIRED_TOKEN answer.
-    public record VerifyEmailRequest(String email, String code, String token) {
+    public record VerifyEmailRequest(@Size(max = 254) String email, @Size(max = 32) String code, @Size(max = 512) String token) {
     }
 
     // No @Email here either: resend always answers the same generic 200,
     // whatever address is sent, so it cannot be used to probe accounts.
-    public record ResendVerificationRequest(String email) {
+    public record ResendVerificationRequest(@Size(max = 254) String email) {
     }
 
     // No @Email: forgot-password always answers the same generic 200,
     // whatever address is sent, so it cannot be used to probe accounts.
-    public record ForgotPasswordRequest(String email) {
+    public record ForgotPasswordRequest(@Size(max = 254) String email) {
     }
 
     /**
@@ -64,7 +64,7 @@ public final class AuthDtos {
      * exactly the registration validation (8-100 chars); it is checked
      * before the code is redeemed, so a weak password never burns a code.
      */
-    public record ResetPasswordRequest(String email, String code, String token,
+    public record ResetPasswordRequest(@Size(max = 254) String email, @Size(max = 32) String code, @Size(max = 512) String token,
                                        @NotBlank @Size(min = 8, max = 100) String newPassword) {
     }
 

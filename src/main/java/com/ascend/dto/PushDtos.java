@@ -18,7 +18,7 @@ public final class PushDtos {
     public record Subscribe(@NotBlank @Size(max = 2048) String endpoint, @NotNull @Valid Keys keys) {
     }
 
-    public record Unsubscribe(@NotBlank String endpoint) {
+    public record Unsubscribe(@NotBlank @Size(max = 2048) String endpoint) {
     }
 
     public record TestResult(int pushSent, boolean telegramSent) {
